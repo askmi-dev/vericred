@@ -1,6 +1,6 @@
 import type { Router } from 'express';
 import { Router as createRouter } from 'express';
-import { loadConfig } from '../config/loader.js';
+import { credentialVct, loadConfig } from '../config/loader.js';
 import { listTemplates, getTemplate } from '../credentials/registry.js';
 
 /** Copies per batch request unless config.credential.batchSize says otherwise. */
@@ -45,6 +45,7 @@ export function createMetadataRouter(): Router {
          * Some wallets may still expect "vc+sd-jwt" (older drafts) — check your target wallet.
          */
         format: fmt,
+        vct: credentialVct(config, t.id),
 
         /**
          * Scope value a wallet can request at /token.
