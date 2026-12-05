@@ -4,7 +4,7 @@ import { SignJWT } from 'jose';
 import { createHmac, randomUUID } from 'crypto';
 import { getIssuerKeyPair } from '../keys/manager.js';
 import { getIssuerSigningIdentity } from '../keys/x5c.js';
-import { loadConfig } from '../config/loader.js';
+import { credentialVct, loadConfig } from '../config/loader.js';
 import { lookupAccessToken, rotateNonce } from './token.js';
 import { assignStatusIndex } from '../revocation/statuslist.js';
 import { getTemplate, CredentialTemplate } from '../credentials/registry.js';
@@ -167,9 +167,11 @@ export function createCredentialRouter(pseudonymSecret: string): Router {
 
     // ── Template resolution ─────────────────────────────────────────────────
     let template;
+    let vct: string;
     const credentialType = tokenEntry.credentialType ?? config.credential.type;
     try {
       template = getTemplate(credentialType);
+      vct = credentialVct(config, credentialType);
     } catch (e) {
       res.status(500).json({ error: 'unsupported_credential_type', detail: (e as Error).message });
       return;
@@ -242,7 +244,7 @@ export function createCredentialRouter(pseudonymSecret: string): Router {
        * - No raw claim values in payload
        */
       const jwt = await new SignJWT({
-        vct: credentialType,
+        vct,
         jti: credentialId,
         iss: identity.iss,
         sub: pseudonym,

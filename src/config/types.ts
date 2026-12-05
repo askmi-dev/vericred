@@ -15,6 +15,8 @@ export interface VeriCredConfig {
   credential: {
     type: string;
     expiresInDays: number;
+    /** Optional HTTPS VCT URI for the configured credential profile. */
+    vct?: string;
     /**
      * SD-JWT-VC format identifier used in metadata and credential response.
      * "dc+sd-jwt" -- current (draft-ietf-oauth-sd-jwt-vc-04+)

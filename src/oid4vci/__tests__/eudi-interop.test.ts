@@ -52,6 +52,18 @@ describe('EUDI-Wallet Interoperability and Cryptographic Presentation Test', () 
     await new Promise(resolve => setTimeout(resolve, 500));
   });
 
+  it('serves the current issuer public key in JWKS without private key material', async () => {
+    const response = await fetch(`${serverUrl}/.well-known/jwks.json`);
+    expect(response.status).toBe(200);
+    const { keys } = await response.json() as { keys: import('jose').JWK[] };
+    const { kid, publicKey } = await getIssuerKeyPair();
+    const publicJwk = await exportJWK(publicKey);
+    expect(keys.filter(key => key.kid === kid)).toEqual([
+      expect.objectContaining({ kty: publicJwk.kty, crv: publicJwk.crv, x: publicJwk.x, y: publicJwk.y }),
+    ]);
+    expect(keys.some(key => Object.hasOwn(key, 'd'))).toBe(false);
+  });
+
   it('performs full E2E issuance, deconstructs SD-JWT-VC, simulates selective presentation, and verifies presentation cryptographically', async () => {
     // ────────────────────────────────────────────────────────────────────────
     // STEP 1: Issue Credential Offer

@@ -51,3 +51,13 @@ export function loadConfig(): VeriCredConfig {
 
   return cfg;
 }
+
+/** Map the configured template to its interoperability identifier. */
+export function credentialVct(config: VeriCredConfig, type: string): string {
+  const value = type === config.credential.type ? config.credential.vct : undefined;
+  if (value === undefined) return type;
+  if (!URL.canParse(value) || new URL(value).protocol !== 'https:') {
+    throw new Error('Configured credential.vct must be an HTTPS URL');
+  }
+  return value;
+}
