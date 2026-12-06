@@ -8,7 +8,7 @@
  */
 import { describe, it, expect, beforeAll } from 'vitest';
 import { generateKeyPair, exportJWK, SignJWT, jwtVerify, decodeProtectedHeader } from 'jose';
-import { mkdirSync, existsSync, writeFileSync, rmSync } from 'fs';
+import { mkdirSync, existsSync, readFileSync, writeFileSync, rmSync } from 'fs';
 import { loadSecrets } from '../../config/secrets.js';
 import { getIssuerKeyPair } from '../../keys/manager.js';
 import { statusAt } from '../../revocation/__tests__/token-status-helpers.js';
@@ -84,6 +84,10 @@ describe('Unlinkable batch issuance', () => {
     writeFileSync(`${tempDir}/holders.json`, JSON.stringify([
       { id: 'batch-holder-01', email: 'batch-holder@example.com', dateOfBirth: '2000-01-01' },
     ]));
+    writeFileSync(`${tempDir}/wallet-interop.json`, JSON.stringify([{
+      type: 'info', category: 'issuance', message: 'Legacy issuance',
+      details: { holderEmail: 'legacy@example.com', credentialIds: ['legacy-id'] },
+    }]));
     process.env['DATA_DIR'] = tempDir;
     process.env['ISSUER_URL'] = serverUrl;
     process.env['PORT'] = String(PORT);
@@ -101,12 +105,21 @@ describe('Unlinkable batch issuance', () => {
     const credentials = await issueBatch(3);
     const { publicKey } = await getIssuerKeyPair();
 
+    const log = readFileSync(`${process.env['DATA_DIR']}/wallet-interop.json`, 'utf8');
+    expect(log).toContain('Legacy issuance');
+    expect(log).toContain('Issued 3x AgeCredential');
+    for (const value of ['holderEmail', 'credentialId', 'batch-holder@example.com', 'legacy@example.com', 'legacy-id']) {
+      expect(log).not.toContain(value);
+    }
+
     const perCopy: Set<string>[] = [];
     const iats = new Set<number>();
     for (const credential of credentials) {
       const [jwt, ...disclosures] = credential.split('~').filter(Boolean);
       expect(decodeProtectedHeader(jwt!).typ).toBe('dc+sd-jwt');
       const { payload } = await jwtVerify(jwt!, publicKey);
+
+      expect(log).not.toContain(payload.jti!);
 
       // IETF Token Status List reference, not W3C StatusList2021
       expect(payload['credentialStatus']).toBeUndefined();

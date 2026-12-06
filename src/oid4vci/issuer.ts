@@ -225,7 +225,7 @@ export function createCredentialRouter(pseudonymSecret: string): Router {
       return;
     }
 
-    const issued: Array<{ credential: string; credentialId: string; statusIndex: number }> = [];
+    const issued: Array<{ credential: string }> = [];
     for (const holder of holders) {
       // Fresh salts per copy, so no disclosure or _sd digest repeats across copies.
       const { sdHashes, disclosures } = buildSdJwtPayload(claims);
@@ -260,7 +260,7 @@ export function createCredentialRouter(pseudonymSecret: string): Router {
         .setProtectedHeader({ alg: 'ES256', kid, typ: format, ...(identity.x5c ? { x5c: identity.x5c } : {}) })
         .sign(privateKey);
 
-      issued.push({ credential: combineSdJwt(jwt, disclosures), credentialId, statusIndex });
+      issued.push({ credential: combineSdJwt(jwt, disclosures) });
     }
 
     // Rotate c_nonce after issuance (single-use; wallet can request more credentials with new nonce)
@@ -277,7 +277,6 @@ export function createCredentialRouter(pseudonymSecret: string): Router {
       type: 'info',
       category: 'issuance',
       message: `Issued ${issued.length}x ${credentialType}`,
-      details: { credentialIds: issued.map(c => c.credentialId), holderEmail },
     });
     if (newNonce) {
       response['c_nonce'] = newNonce;

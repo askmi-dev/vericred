@@ -1,4 +1,4 @@
-import { readFileSync, writeFileSync, existsSync, mkdirSync } from 'fs';
+import { readFileSync, writeFileSync, existsSync, mkdirSync, renameSync } from 'fs';
 import path from 'path';
 
 export interface InteropLogEntry {
@@ -12,6 +12,36 @@ export interface InteropLogEntry {
 const DATA_DIR = process.env.DATA_DIR ?? './data';
 const LOG_PATH = path.join(DATA_DIR, 'wallet-interop.json');
 
+// Older releases stored holder and credential identifiers in issuance details.
+function removeIssuanceIdentifiers(entry: InteropLogEntry): boolean {
+  if (entry.category !== 'issuance' || !entry.details || typeof entry.details !== 'object') return false;
+  let changed = false;
+  for (const key of ['holderEmail', 'credentialIds', 'credentialId']) {
+    if (Object.hasOwn(entry.details, key)) {
+      delete entry.details[key];
+      changed = true;
+    }
+  }
+  return changed;
+}
+
+function writeLogs(logs: InteropLogEntry[]) {
+  const temp = LOG_PATH + '.' + process.pid + '.tmp';
+  writeFileSync(temp, JSON.stringify(logs, null, 2), { mode: 0o600 });
+  renameSync(temp, LOG_PATH);
+}
+
+function readLogs(): InteropLogEntry[] {
+  if (!existsSync(LOG_PATH)) return [];
+  const logs = JSON.parse(readFileSync(LOG_PATH, 'utf-8')) as InteropLogEntry[];
+  let changed = false;
+  for (const entry of logs) {
+    if (removeIssuanceIdentifiers(entry)) changed = true;
+  }
+  if (changed) writeLogs(logs);
+  return logs;
+}
+
 export function logInterop(entry: Omit<InteropLogEntry, 'timestamp'>) {
   try {
     const fullEntry: InteropLogEntry = {
@@ -21,15 +51,12 @@ export function logInterop(entry: Omit<InteropLogEntry, 'timestamp'>) {
 
     if (!existsSync(DATA_DIR)) mkdirSync(DATA_DIR, { recursive: true });
 
-    let logs: InteropLogEntry[] = [];
-    if (existsSync(LOG_PATH)) {
-      logs = JSON.parse(readFileSync(LOG_PATH, 'utf-8')) as InteropLogEntry[];
-    }
-
+    let logs = readLogs();
+    removeIssuanceIdentifiers(fullEntry);
     logs.unshift(fullEntry);
     if (logs.length > 100) logs = logs.slice(0, 100); // Keep last 100
 
-    writeFileSync(LOG_PATH, JSON.stringify(logs, null, 2), 'utf-8');
+    writeLogs(logs);
   } catch (err) {
     console.error('[interop-logger] Failed to log:', err);
   }
@@ -37,8 +64,7 @@ export function logInterop(entry: Omit<InteropLogEntry, 'timestamp'>) {
 
 export function getInteropLogs(): InteropLogEntry[] {
   try {
-    if (!existsSync(LOG_PATH)) return [];
-    return JSON.parse(readFileSync(LOG_PATH, 'utf-8')) as InteropLogEntry[];
+    return readLogs();
   } catch {
     return [];
   }
