@@ -2,6 +2,7 @@
   "name": "vericred",
   "version": "0.1.0",
   "description": "Lightweight OID4VCI issuer gateway — connect your database, issue W3C Verifiable Credentials",
+  "license": "Apache-2.0",
   "type": "module",
   "scripts": {
     "dev": "tsx watch src/server.ts",

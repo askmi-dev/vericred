@@ -53,7 +53,7 @@ In the current version **issuer signing keys are held in local config files** (r
 
 ## License
 
-See [LICENSE](LICENSE) for terms. Maintained by [askmi-dev](https://github.com/askmi-dev) — contact: askmi.dev@icloud.com
+Licensed under the [Apache License 2.0](LICENSE), the same license as the [AskMI/miTch](https://github.com/Late-bloomer420/miTch) stack. Maintained by [askmi-dev](https://github.com/askmi-dev) — contact: askmi.dev@icloud.com
 
 ## Hosted verifier disabled by default
 
