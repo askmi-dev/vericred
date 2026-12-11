@@ -42,8 +42,10 @@ export function loadMySQLConnector(
         const id = String(row['id'] ?? identifier);
         return { ...row, id, defaultPassword: deriveHolderPassword(id, pseudonymSecret), _source: 'mysql' };
       } catch (err) {
+        // A source outage must not look like "holder not found": issuance stops
+        // with a server error instead (issue #68, fail-closed rule in AGENTS.md).
         console.error('[connector:mysql] Query failed:', err);
-        return null;
+        throw err instanceof Error ? err : new Error(String(err));
       }
     },
     getSchema: async () => {

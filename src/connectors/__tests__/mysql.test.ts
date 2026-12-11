@@ -71,7 +71,9 @@ describe('MySQL Connector', () => {
     expect(result).toBeNull();
   });
 
-  it('logs error and returns null on execution failure', async () => {
+  // Issue #68: a source outage must not read as "holder not found". This test
+  // asserted the old null; the fail-closed rule in AGENTS.md says reject.
+  it('rejects and logs on execution failure', async () => {
     mockExecute.mockRejectedValueOnce(new Error('Connection lost'));
 
     const connector = loadMySQLConnector(
@@ -84,9 +86,8 @@ describe('MySQL Connector', () => {
     );
 
     const consoleSpy = vi.spyOn(console, 'error').mockImplementation(() => {});
-    const result = await connector.lookup('error@example.com');
+    await expect(connector.lookup('error@example.com')).rejects.toThrow(/Connection lost/);
 
-    expect(result).toBeNull();
     expect(consoleSpy).toHaveBeenCalled();
     consoleSpy.mockRestore();
   });
