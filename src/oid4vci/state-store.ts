@@ -34,9 +34,25 @@
  */
 import { existsSync, readFileSync, writeFileSync, mkdirSync, renameSync, unlinkSync, openSync, closeSync, fsyncSync, constants as fsConstants } from 'fs';
 import { randomUUID } from 'crypto';
-import { createRequire } from 'module';
 
-const require = createRequire(import.meta.url);
+type FlockSync = (fd: number, flags: 'exnb') => void;
+
+/**
+ * fs-ext is a native optional dependency, needed only where flock exists
+ * (not on Windows). ESM dynamic import, resolved once at module load; on
+ * Linux/macOS a missing or broken module is kept as the error and makes
+ * acquireLock fail closed instead of running without a writer lock.
+ */
+const fsExt: { flockSync: FlockSync } | { error: unknown } | null =
+  process.platform === 'win32'
+    ? null
+    : await import('fs-ext').then(
+        (m: { flockSync?: FlockSync; default?: { flockSync?: FlockSync } }) => {
+          const flockSync = m.flockSync ?? m.default?.flockSync;
+          return flockSync ? { flockSync } : { error: new Error('fs-ext does not export flockSync') };
+        },
+        (error: unknown) => ({ error }),
+      );
 
 /** libuv's UV_FS_O_EXLOCK on Windows (uv/win.h): open with share mode 0. */
 const UV_FS_O_EXLOCK_WIN = 0x10000000;
@@ -182,14 +198,9 @@ export class FileOfferStore extends InMemoryOfferStore {
       return;
     }
 
-    // Loaded lazily: fs-ext is a native optional dependency that is only
-    // required where flock exists. Missing it on Linux/macOS fails closed.
-    let flockSync: (fd: number, flags: 'exnb') => void;
-    try {
-      ({ flockSync } = require('fs-ext') as { flockSync: typeof flockSync });
-    } catch (err) {
-      throw refuse(err);
-    }
+    // fs-ext missing or broken on Linux/macOS: fail closed.
+    if (!fsExt || 'error' in fsExt) throw refuse(fsExt ? fsExt.error : new Error('fs-ext unavailable'));
+    const { flockSync } = fsExt;
     const fd = openSync(this.lockPath, 'a', 0o600);
     try {
       flockSync(fd, 'exnb');
