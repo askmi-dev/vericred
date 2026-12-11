@@ -5,6 +5,7 @@ import { loadConfig } from '../config/loader.js';
 import { issuePreAuthCode, buildCredentialOffer } from './token.js';
 import type { Lookup } from '../connectors/index.js';
 import { buildProvenanceContext } from '../connectors/index.js';
+import { SourceUnavailableError } from '../connectors/errors.js';
 import { hashIdentifier } from '../provenance/types.js';
 import { getTemplate } from '../credentials/registry.js';
 import { resolveMappedData } from './issuer.js';
@@ -39,7 +40,17 @@ export function createOfferRouter(lookup: Lookup): Router {
       return;
     }
 
-    const holderData = await Promise.resolve(lookup(targetIdentifier));
+    let holderData: Awaited<ReturnType<Lookup>>;
+    try {
+      holderData = await Promise.resolve(lookup(targetIdentifier));
+    } catch (err) {
+      // #68: the source is down or failing. Fail closed with 503, never 404,
+      // and return no holder data or driver details.
+      const reason = err instanceof SourceUnavailableError ? err.reason : 'unexpected_error';
+      console.error(`[offer] holder lookup failed: ${reason}`);
+      res.status(503).json({ error: 'source_unavailable' });
+      return;
+    }
     // #26: capture Art. 6a provenance at the moment of lookup — the only
     // place where source, identifier and time are all known together.
     const provCtx = buildProvenanceContext(loadConfig());

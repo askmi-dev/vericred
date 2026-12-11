@@ -4,6 +4,7 @@
  */
 import { deriveHolderPassword } from '../config/secrets.js';
 import type { Connector } from './index.js';
+import { SourceUnavailableError, sourceErrorReason } from './errors.js';
 
 export interface MySQLConfig {
   connectionString: string;
@@ -42,8 +43,10 @@ export function loadMySQLConnector(
         const id = String(row['id'] ?? identifier);
         return { ...row, id, defaultPassword: deriveHolderPassword(id, pseudonymSecret), _source: 'mysql' };
       } catch (err) {
-        console.error('[connector:mysql] Query failed:', err);
-        return null;
+        // #68: an outage is not "holder not found".
+        const reason = sourceErrorReason(err);
+        console.error(`[connector:mysql] lookup failed: ${reason}`);
+        throw new SourceUnavailableError('mysql', reason);
       }
     },
     getSchema: async () => {
@@ -53,8 +56,10 @@ export function loadMySQLConnector(
         const data = rows as Array<{ Field: string }>;
         return data.map(r => r.Field);
       } catch (err) {
-        console.error('[connector:mysql] getSchema failed:', err);
-        return ['id', 'email', 'firstName', 'lastName']; // fallback
+        // #68: no placeholder columns when the source is down.
+        const reason = sourceErrorReason(err);
+        console.error(`[connector:mysql] getSchema failed: ${reason}`);
+        throw new SourceUnavailableError('mysql', reason);
       }
     }
   };

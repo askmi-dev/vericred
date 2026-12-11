@@ -1,5 +1,6 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { loadMySQLConnector } from '../mysql.js';
+import { SourceUnavailableError } from '../errors.js';
 
 const mockExecute = vi.fn();
 
@@ -71,8 +72,9 @@ describe('MySQL Connector', () => {
     expect(result).toBeNull();
   });
 
-  it('logs error and returns null on execution failure', async () => {
-    mockExecute.mockRejectedValueOnce(new Error('Connection lost'));
+  // #68: an outage must not look like "holder not found".
+  it('throws SourceUnavailableError on execution failure and logs no driver message', async () => {
+    mockExecute.mockRejectedValueOnce(Object.assign(new Error("Access denied for user 'app'@'10.0.0.5'"), { code: 'ER_ACCESS_DENIED_ERROR' }));
 
     const connector = loadMySQLConnector(
       {
@@ -84,10 +86,26 @@ describe('MySQL Connector', () => {
     );
 
     const consoleSpy = vi.spyOn(console, 'error').mockImplementation(() => {});
-    const result = await connector.lookup('error@example.com');
+    await expect(connector.lookup('error@example.com')).rejects.toMatchObject({
+      name: 'SourceUnavailableError',
+      connectorType: 'mysql',
+      reason: 'ER_ACCESS_DENIED_ERROR',
+    });
+    const logged = consoleSpy.mock.calls.flat().join(' ');
+    expect(logged).toContain('ER_ACCESS_DENIED_ERROR');
+    expect(logged).not.toContain('10.0.0.5');
+    expect(logged).not.toContain('error@example.com');
+    consoleSpy.mockRestore();
+  });
 
-    expect(result).toBeNull();
-    expect(consoleSpy).toHaveBeenCalled();
+  it('getSchema throws instead of returning placeholder columns when the source is down', async () => {
+    mockExecute.mockRejectedValueOnce(new Error('Connection lost'));
+    const connector = loadMySQLConnector(
+      { connectionString: 'mysql://localhost:3306/mydb', table: 'users', identifierColumn: 'email' },
+      pseudonymSecret
+    );
+    const consoleSpy = vi.spyOn(console, 'error').mockImplementation(() => {});
+    await expect(connector.getSchema()).rejects.toBeInstanceOf(SourceUnavailableError);
     consoleSpy.mockRestore();
   });
 });

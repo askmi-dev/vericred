@@ -4,6 +4,7 @@
  */
 import { deriveHolderPassword } from '../config/secrets.js';
 import type { Connector } from './index.js';
+import { SourceUnavailableError, sourceErrorReason } from './errors.js';
 
 export interface PostgresConfig {
   connectionString: string;
@@ -48,8 +49,10 @@ export function loadPostgresConnector(
           _source: 'postgres',
         };
       } catch (err) {
-        console.error('[connector:postgres] Query failed:', err);
-        return null;
+        // #68: an outage is not "holder not found".
+        const reason = sourceErrorReason(err);
+        console.error(`[connector:postgres] lookup failed: ${reason}`);
+        throw new SourceUnavailableError('postgres', reason);
       }
     },
     getSchema: async () => {
@@ -61,8 +64,10 @@ export function loadPostgresConnector(
         );
         return result.rows.map(r => String(r['column_name']));
       } catch (err) {
-        console.error('[connector:postgres] getSchema failed:', err);
-        return ['id', 'email', 'firstName', 'lastName']; // fallback
+        // #68: no placeholder columns when the source is down.
+        const reason = sourceErrorReason(err);
+        console.error(`[connector:postgres] getSchema failed: ${reason}`);
+        throw new SourceUnavailableError('postgres', reason);
       }
     }
   };
