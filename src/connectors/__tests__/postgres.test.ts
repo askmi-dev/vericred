@@ -56,6 +56,21 @@ describe('PostgreSQL Connector', () => {
     expect(result?.['_source']).toBe('postgres');
   });
 
+  it('rejects when the database is down instead of reporting no holder (issue #68)', async () => {
+    mockQuery.mockRejectedValueOnce(new Error('connect ECONNREFUSED'));
+
+    const connector = loadPostgresConnector(
+      {
+        connectionString: 'postgresql://localhost:5432/mydb',
+        table: 'students_records',
+        identifierColumn: 'email',
+      },
+      'test_pseudonym_secret_32_bytes_long_!!!'
+    );
+
+    await expect(connector.lookup('bob@example.com')).rejects.toThrow(/ECONNREFUSED/);
+  });
+
   it('returns null if the query yields no rows', async () => {
     mockQuery.mockResolvedValueOnce({ rows: [] });
 
@@ -72,7 +87,9 @@ describe('PostgreSQL Connector', () => {
     expect(result).toBeNull();
   });
 
-  it('logs error and returns null on query exception', async () => {
+  // Issue #68: a source outage must not read as "holder not found". This test
+  // asserted the old null; the fail-closed rule in AGENTS.md says reject.
+  it('rejects and logs on query exception', async () => {
     mockQuery.mockRejectedValueOnce(new Error('Connection timeout'));
 
     const connector = loadPostgresConnector(
@@ -85,9 +102,8 @@ describe('PostgreSQL Connector', () => {
     );
 
     const consoleSpy = vi.spyOn(console, 'error').mockImplementation(() => {});
-    const result = await connector.lookup('error@example.com');
-    
-    expect(result).toBeNull();
+    await expect(connector.lookup('error@example.com')).rejects.toThrow(/Connection timeout/);
+
     expect(consoleSpy).toHaveBeenCalled();
     consoleSpy.mockRestore();
   });

@@ -39,7 +39,17 @@ export function createOfferRouter(lookup: Lookup): Router {
       return;
     }
 
-    const holderData = await Promise.resolve(lookup(targetIdentifier));
+    // Issue #68: a source outage is a server error, not "holder not found".
+    // Express 4 does not catch a rejected async handler, so the route would
+    // leave the request hanging without this.
+    let holderData;
+    try {
+      holderData = await Promise.resolve(lookup(targetIdentifier));
+    } catch (err) {
+      console.error('[offer] holder lookup failed:', err);
+      res.status(503).json({ error: 'holder_source_unavailable' });
+      return;
+    }
     // #26: capture Art. 6a provenance at the moment of lookup — the only
     // place where source, identifier and time are all known together.
     const provCtx = buildProvenanceContext(loadConfig());
