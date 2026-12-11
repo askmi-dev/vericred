@@ -17,6 +17,7 @@ import { describe, it, expect, beforeAll, afterAll } from 'vitest';
 import { mkdirSync, rmSync, writeFileSync, readFileSync } from 'fs';
 import { generateKeyPair, exportJWK, SignJWT, decodeJwt } from 'jose';
 import { loadSecrets } from '../../config/secrets.js';
+import { removeTestDir } from '../../__tests__/remove-test-dir.js';
 
 const tempDir = './src/oid4vci/__tests__/temp-data-combined';
 const PORT = '3526';
@@ -55,7 +56,7 @@ describe('#36+#37 combined: consent → persisted offer → token → issuance',
   afterAll(() => {
     delete process.env['PROVENANCE_HASH_KEY'];
     delete process.env['DATA_DIR'];
-    rmSync(tempDir, { recursive: true, force: true });
+    removeTestDir(tempDir);
   });
 
   it('serializes provenance and approved claims before token redemption', async () => {

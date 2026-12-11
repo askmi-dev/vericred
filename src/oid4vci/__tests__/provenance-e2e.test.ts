@@ -10,6 +10,7 @@ import { generateKeyPair, exportJWK, SignJWT, decodeJwt } from 'jose';
 import { existsSync, mkdirSync, rmSync, writeFileSync, readFileSync } from 'fs';
 import { loadSecrets } from '../../config/secrets.js';
 import { createServer } from 'node:net';
+import { removeTestDir } from '../../__tests__/remove-test-dir.js';
 
 const TEMP = './src/oid4vci/__tests__/temp-data-prov';
 let PORT: string;
@@ -50,7 +51,7 @@ describe('#26: provenance wiring — offer → token → credentials', () => {
   }, 30000);
 
   afterAll(() => {
-    rmSync(TEMP, { recursive: true, force: true });
+    removeTestDir(TEMP);
   });
 
   it('persists an Art. 6a provenance record joining to the issued jti, identifier hashed', async () => {

@@ -53,7 +53,8 @@ describe('#37 review: durable single-use consume', () => {
   });
   afterEach(() => rmSync(TEMP, { recursive: true, force: true }));
 
-  it('takePreAuthCode throws and rolls back when persistence fails; retry succeeds after recovery', () => {
+  // POSIX only: simulates a write failure / checks file mode with chmod, which Windows does not enforce.
+  it.skipIf(process.platform === 'win32')('takePreAuthCode throws and rolls back when persistence fails; retry succeeds after recovery', () => {
     const s = new FileOfferStore(TEMP, { noLock: true });
     s.putPreAuthCode('code-1', entry());
 
@@ -73,7 +74,8 @@ describe('#37 review: durable single-use consume', () => {
     void statePath;
   });
 
-  it('a failed consume leaves the old code on disk but the in-memory rollback prevents double issue within the process', () => {
+  // POSIX only: simulates a write failure / checks file mode with chmod, which Windows does not enforce.
+  it.skipIf(process.platform === 'win32')('a failed consume leaves the old code on disk but the in-memory rollback prevents double issue within the process', () => {
     const s = new FileOfferStore(TEMP, { noLock: true });
     s.putPreAuthCode('code-2', entry());
     chmodSync(TEMP, 0o500);
@@ -87,7 +89,8 @@ describe('#37 review: durable single-use consume', () => {
     expect(s.takePreAuthCode('code-2')).toBeNull();
   });
 
-  it('access-token write failures roll back the previous value', () => {
+  // POSIX only: simulates a write failure / checks file mode with chmod, which Windows does not enforce.
+  it.skipIf(process.platform === 'win32')('access-token write failures roll back the previous value', () => {
     const s = new FileOfferStore(TEMP, { noLock: true });
     s.putAccessToken('tok-1', tokenEntry());
     chmodSync(TEMP, 0o500);
@@ -97,7 +100,8 @@ describe('#37 review: durable single-use consume', () => {
     expect(new FileOfferStore(TEMP, { noLock: true }).getAccessToken('tok-1')?.cNonce).toBe('n1');
   });
 
-  it('nonce rotation failure keeps the previous nonce on disk', () => {
+  // POSIX only: simulates a write failure / checks file mode with chmod, which Windows does not enforce.
+  it.skipIf(process.platform === 'win32')('nonce rotation failure keeps the previous nonce on disk', () => {
     const s = new FileOfferStore(TEMP, { noLock: true });
     s.putAccessToken('tok-2', tokenEntry());
     chmodSync(TEMP, 0o500);
@@ -203,7 +207,8 @@ describe('#37 review: load must not mutate the backing file', () => {
     next.releaseLock();
   });
 
-  it('state file is written with owner-only permissions (0600)', () => {
+  // POSIX only: simulates a write failure / checks file mode with chmod, which Windows does not enforce.
+  it.skipIf(process.platform === 'win32')('state file is written with owner-only permissions (0600)', () => {
     const s = new FileOfferStore(TEMP, { noLock: true });
     s.putPreAuthCode('perm-code', entry());
     expect(existsSync(`${TEMP}/offer-state.json`)).toBe(true);

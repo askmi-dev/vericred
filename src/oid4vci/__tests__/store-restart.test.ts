@@ -48,7 +48,9 @@ describe('#31: OfferStore implementations', () => {
     expect(redeemed!.credentialType).toBe('AgeCredential');
     s2.releaseLock();
     // single-use: a third instance must not see it again
-    expect(new FileOfferStore(TEMP).takePreAuthCode('code-abc')).toBeNull();
+    const s3 = new FileOfferStore(TEMP);
+    expect(s3.takePreAuthCode('code-abc')).toBeNull();
+    s3.releaseLock();
   });
 
   it('access token round-trips across restart, nonce rotation persists', () => {
@@ -66,7 +68,9 @@ describe('#31: OfferStore implementations', () => {
     tok!.cNonceExpiresAt = Date.now() + 300000;
     s2.putAccessToken('tok-1', tok!);
     s2.releaseLock();
-    expect(new FileOfferStore(TEMP).getAccessToken('tok-1')!.cNonce).toBe('n2');
+    const s3 = new FileOfferStore(TEMP);
+    expect(s3.getAccessToken('tok-1')!.cNonce).toBe('n2');
+    s3.releaseLock();
   });
 
   it('sweep evicts expired entries and persists the eviction', () => {
@@ -79,6 +83,7 @@ describe('#31: OfferStore implementations', () => {
     const s2 = new FileOfferStore(TEMP);
     expect(s2.takePreAuthCode('old')).toBeNull();
     expect(s2.takePreAuthCode('fresh')).not.toBeNull();
+    s2.releaseLock();
   });
 
   it('corrupt state file fails open: start empty, never throw', () => {

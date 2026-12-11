@@ -70,7 +70,8 @@ describe('#26 provenance module', () => {
     expect(provenanceRecordSchema.safeParse(bad).success).toBe(false);
   });
 
-  it('returns null instead of throwing when the store is unwritable', () => {
+  // POSIX only: makes the directory unwritable with chmod, which Windows does not enforce.
+  it.skipIf(process.platform === 'win32')('returns null instead of throwing when the store is unwritable', () => {
     // DATA_DIR pointing at a read-only location
     const blocked = `${TEMP}/readonly`;
     mkdirSync(blocked, { recursive: true });

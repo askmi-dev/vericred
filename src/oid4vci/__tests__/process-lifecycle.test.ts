@@ -1,7 +1,8 @@
 import { it, expect } from 'vitest';
 import { spawn } from 'node:child_process';
 
-it('built gateway survives process kills and excludes simultaneous writers', async () => {
+// POSIX only: kills the gateway with POSIX signals and checks POSIX lock semantics.
+it.skipIf(process.platform === 'win32')('built gateway survives process kills and excludes simultaneous writers', async () => {
   const result = await new Promise<{ code: number | null; output: string }>((resolve, reject) => {
     const child = spawn(process.execPath, ['scripts/verify-persistence.mjs'], { stdio: ['ignore', 'pipe', 'pipe'] });
     let output = '';

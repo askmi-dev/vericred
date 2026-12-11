@@ -1,6 +1,7 @@
 import { describe, it, expect, beforeAll, afterAll } from 'vitest';
 import { mkdirSync, existsSync, rmSync, writeFileSync } from 'fs';
 import { loadSecrets } from '../../config/secrets.js';
+import { removeTestDir } from '../../__tests__/remove-test-dir.js';
 
 describe('CSRF Protection Middleware', () => {
   let serverUrl: string;
@@ -30,7 +31,7 @@ describe('CSRF Protection Middleware', () => {
   afterAll(() => {
     const tempDir = './src/admin/__tests__/temp-data-csrf';
     if (existsSync(tempDir)) {
-      rmSync(tempDir, { recursive: true, force: true });
+      removeTestDir(tempDir);
     }
   });
 

@@ -127,7 +127,8 @@ describe('#36 review: reader distinguishes absent, corrupt, unavailable', () => 
     expect(result.records.length).toBe(2);
   });
 
-  it('reports unavailable when the file cannot be read', () => {
+  // POSIX only: makes the file unreadable with chmod, which Windows does not enforce.
+  it.skipIf(process.platform === 'win32')('reports unavailable when the file cannot be read', () => {
     mkdirSync(`${TEMP}/provenance`, { recursive: true });
     writeFileSync(FILE, 'x', 'utf8');
     chmodSync(FILE, 0o000);

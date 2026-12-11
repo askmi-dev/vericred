@@ -12,6 +12,7 @@ import { describe, it, expect, beforeAll, afterAll } from 'vitest';
 import { existsSync, mkdirSync, rmSync, writeFileSync, chmodSync, statSync } from 'fs';
 import { generateKeyPair } from 'jose';
 import { loadSecrets } from '../../config/secrets.js';
+import { removeTestDir } from '../../__tests__/remove-test-dir.js';
 
 const tempDir = './src/oid4vci/__tests__/temp-data-token-durability';
 
@@ -56,11 +57,12 @@ describe('/token fails closed when the consume is not durable', () => {
 
   afterAll(() => {
     chmodSync(tempDir, 0o700);
-    rmSync(tempDir, { recursive: true, force: true });
+    removeTestDir(tempDir);
     delete process.env['DATA_DIR'];
   });
 
-  it('answers server_error and issues no token when persistence fails at consume time', async () => {
+  // POSIX only: simulates a write failure / checks file mode with chmod, which Windows does not enforce.
+  it.skipIf(process.platform === 'win32')('answers server_error and issues no token when persistence fails at consume time', async () => {
     // Make the DATA_DIR read-only: the temp-file write inside persist() fails.
     chmodSync(tempDir, 0o500);
 
@@ -134,7 +136,8 @@ describe('/token fails closed when the consume is not durable', () => {
     expect(replayBody.error).toBe('invalid_grant');
   });
 
-  it('offer-state.json is created with owner-only permissions when written by the server', () => {
+  // POSIX only: simulates a write failure / checks file mode with chmod, which Windows does not enforce.
+  it.skipIf(process.platform === 'win32')('offer-state.json is created with owner-only permissions when written by the server', () => {
     expect(existsSync(`${tempDir}/offer-state.json`)).toBe(true);
     const mode = statSync(`${tempDir}/offer-state.json`).mode & 0o077;
     expect(mode).toBe(0);
