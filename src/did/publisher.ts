@@ -8,6 +8,15 @@ import { loadConfig } from '../config/loader.js';
 export function createDidRouter(): Router {
   const router = createRouter();
 
+  router.get('/.well-known/jwks.json', async (_req, res, next) => {
+    try {
+      const keys = await getAllPublicKeys();
+      res.json({ keys: keys.map(({ kid, publicKey }) => ({ ...publicKey, kid })) });
+    } catch (error) {
+      next(error);
+    }
+  });
+
   router.get('/.well-known/did.json', async (_req, res) => {
     const allKeys = await getAllPublicKeys();
     const config = loadConfig();
