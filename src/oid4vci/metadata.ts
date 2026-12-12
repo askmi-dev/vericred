@@ -3,6 +3,7 @@ import { Router as createRouter } from 'express';
 import { loadConfig } from '../config/loader.js';
 import { listTemplates, getTemplate } from '../credentials/registry.js';
 import { resolveVct } from '../credentials/vct.js';
+import { PROOF_SIGNING_ALGS } from './proof.js';
 
 /** Copies per batch request unless config.credential.batchSize says otherwise. */
 export const DEFAULT_BATCH_SIZE = 10;
@@ -88,7 +89,7 @@ export function createMetadataRouter(): Router {
          */
         proof_types_supported: {
           jwt: {
-            proof_signing_alg_values_supported: ['ES256'],
+            proof_signing_alg_values_supported: [...PROOF_SIGNING_ALGS],
           },
         },
 

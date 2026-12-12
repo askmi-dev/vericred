@@ -16,7 +16,9 @@
 import { describe, it, expect, beforeAll } from 'vitest';
 import { generateKeyPair, exportJWK, SignJWT, calculateJwkThumbprint } from 'jose';
 import type { KeyLike } from 'jose';
-import { verifyHolderProofJwt, ProofVerificationError, publicHolderJwk } from '../proof.js';
+import {
+  verifyHolderProofJwt, ProofVerificationError, publicHolderJwk, PROOF_SIGNING_ALGS, MAX_PROOF_CLOCK_SKEW_SECONDS,
+} from '../proof.js';
 
 const ISSUER_URL = 'http://localhost:3100';
 
@@ -177,5 +179,97 @@ describe('publicHolderJwk (#45: key embedded as cnf.jwk)', () => {
     const p384Jwk = await exportJWK(p384);
     expect(() => publicHolderJwk(p384Jwk)).toThrow(ProofVerificationError);
     expect(() => publicHolderJwk({ kty: 'EC', crv: 'P-256', x: 'only-x' })).toThrow(ProofVerificationError);
+  });
+});
+
+/**
+ * #42: algorithm, key type and time rules are enforced by VeriCred's own
+ * policy, before the crypto library sees the proof. `stage` tells the two
+ * apart: 'policy' = rejected by an explicit VeriCred rule, 'signature' =
+ * rejected by the JOSE library (bad signature, malformed JWS, wrong aud).
+ */
+describe('verifyHolderProofJwt — explicit policy (#42)', () => {
+  const b64 = (o: unknown) => Buffer.from(JSON.stringify(o)).toString('base64url');
+
+  /** A proof with a hand-written header; the signature is from a valid ES256 proof. */
+  async function forged(headerPatch: Record<string, unknown>, nonce = 'n'): Promise<string> {
+    const keys = await generateKeyPair('ES256');
+    const jwk = await exportJWK(keys.publicKey);
+    const valid = await new SignJWT({ aud: ISSUER_URL, iat: Math.floor(Date.now() / 1000), nonce })
+      .setProtectedHeader({ alg: 'ES256', typ: 'openid4vci-proof+jwt', jwk })
+      .sign(keys.privateKey);
+    const [, payload, sig] = valid.split('.');
+    const header: Record<string, unknown> = { alg: 'ES256', typ: 'openid4vci-proof+jwt', jwk, ...headerPatch };
+    for (const [k, v] of Object.entries(header)) if (v === undefined) delete header[k];
+    return `${b64(header)}.${payload}.${sig}`;
+  }
+
+  async function rejection(jwt: string, nonce = 'n'): Promise<ProofVerificationError> {
+    const err = await verifyHolderProofJwt(jwt, ISSUER_URL, nonce).catch(e => e);
+    expect(err).toBeInstanceOf(ProofVerificationError);
+    return err as ProofVerificationError;
+  }
+
+  it('publishes exactly the algorithms it enforces', () => {
+    expect(PROOF_SIGNING_ALGS).toEqual(['ES256']);
+  });
+
+  it.each([
+    ['missing alg', { alg: undefined }],
+    ['alg none', { alg: 'none' }],
+    ['symmetric HS256', { alg: 'HS256' }],
+    ['ES384', { alg: 'ES384' }],
+    ['EdDSA', { alg: 'EdDSA' }],
+    ['RS256', { alg: 'RS256' }],
+  ])('rejects %s by policy, before the crypto library', async (_label, patch) => {
+    const err = await rejection(await forged(patch));
+    expect(err.code).toBe('invalid_proof');
+    expect(err.stage).toBe('policy');
+    expect(err.message).toMatch(/alg/);
+  });
+
+  it('rejects an EdDSA key signed with EdDSA by policy', async () => {
+    const keys = await generateKeyPair('EdDSA');
+    const jwk = await exportJWK(keys.publicKey);
+    const jwt = await new SignJWT({ aud: ISSUER_URL, iat: Math.floor(Date.now() / 1000), nonce: 'n' })
+      .setProtectedHeader({ alg: 'EdDSA', typ: 'openid4vci-proof+jwt', jwk })
+      .sign(keys.privateKey);
+    const err = await rejection(jwt);
+    expect(err.stage).toBe('policy');
+  });
+
+  it('rejects an ES256 header whose jwk is not EC P-256 by policy', async () => {
+    const { publicKey } = await generateKeyPair('ES384');
+    const err = await rejection(await forged({ jwk: await exportJWK(publicKey) }));
+    expect(err.stage).toBe('policy');
+    expect(err.message).toMatch(/P-256/);
+  });
+
+  it('rejects a proof whose iat lies in the future beyond the allowed skew', async () => {
+    const { jwt } = await makeProofJwt({ iatOffset: MAX_PROOF_CLOCK_SKEW_SECONDS + 60, nonce: 'n' });
+    const err = await rejection(jwt);
+    expect(err.code).toBe('invalid_proof');
+    expect(err.stage).toBe('policy');
+    expect(err.message).toMatch(/future/);
+  });
+
+  it('accepts a proof whose iat is ahead by less than the allowed skew', async () => {
+    const { jwt } = await makeProofJwt({ iatOffset: MAX_PROOF_CLOCK_SKEW_SECONDS - 10, nonce: 'n' });
+    await expect(verifyHolderProofJwt(jwt, ISSUER_URL, 'n')).resolves.toBeDefined();
+  });
+
+  it('reports a bad signature as stage signature, with the standard error code', async () => {
+    const other = await exportJWK((await generateKeyPair('ES256')).publicKey);
+    const err = await rejection(await forged({ jwk: other }));
+    expect(err.stage).toBe('signature');
+    expect(err.code).toBe('invalid_proof'); // OID4VCI 1.0 §8.3.1.2 has no invalid_proof_jwt
+  });
+
+  it('keeps nonce and freshness rejections as policy', async () => {
+    const { jwt } = await makeProofJwt({ iatOffset: -310, nonce: 'n' });
+    expect((await rejection(jwt)).stage).toBe('policy');
+    const { jwt: j2 } = await makeProofJwt({ nonce: 'a' });
+    const err = await rejection(j2, 'b');
+    expect([err.code, err.stage]).toEqual(['invalid_nonce', 'policy']);
   });
 });

@@ -30,11 +30,28 @@ SD-JWT VC draft-11 says `cnf` is REQUIRED for key binding and RECOMMENDS a JWK (
 
 Privacy: `jwk` and `jkt` are equally linkable. Both are unique per holder key. Unlinkability comes from batch issuance with one fresh key per copy (`unlinkable-batch.test.ts`), not from the `cnf` form.
 
-Security boundary: the key is rebuilt from `kty`, `crv`, `x`, `y` only (`publicHolderJwk` in `src/oid4vci/proof.ts`). Extra public members (`kid`, `use`, …) are dropped. A proof whose header `jwk` carries private or symmetric key material (`d`, `p`, `q`, `dp`, `dq`, `qi`, `oth`, `k`) is **refused** with `invalid_proof` before the key is imported (OID4VCI 1.0 Appendix F.4: the header jwk MUST NOT contain a private key). Refused, not stripped: a wallet that sent its private key has leaked it, so binding a credential to that key would be worthless. Keys other than EC P-256 are refused with `invalid_proof`, matching the advertised `ES256`. Still open in #42: an explicit algorithm allowlist in `jwtVerify` and bounds for `iat` in the future.
+Security boundary: the key is rebuilt from `kty`, `crv`, `x`, `y` only (`publicHolderJwk` in `src/oid4vci/proof.ts`). Extra public members (`kid`, `use`, …) are dropped. A proof whose header `jwk` carries private or symmetric key material (`d`, `p`, `q`, `dp`, `dq`, `qi`, `oth`, `k`) is **refused** with `invalid_proof` before the key is imported (OID4VCI 1.0 Appendix F.4: the header jwk MUST NOT contain a private key). Refused, not stripped: a wallet that sent its private key has leaked it, so binding a credential to that key would be worthless. Keys other than EC P-256 are refused with `invalid_proof`, matching the advertised `ES256`. The full proof rules are in the next section.
 
 ### Migration
 
 Credentials issued before this change carry `cnf.jkt`. They stay valid and revocable until `exp` (default 365 days), but a verifier cannot check their key binding. Wallets that need verifiable binding should request a fresh credential. There is no automatic re-issuance.
+
+## Holder proof (OID4VCI proof JWT, #42)
+
+Decided 2026-12-12. Code: `verifyHolderProofJwt` in `src/oid4vci/proof.ts`. VeriCred's own policy checks run **before** the JOSE library sees the proof, so a rejection never depends on what the library happens to accept.
+
+| Rule | Value | Rejected as |
+|---|---|---|
+| `typ` | `openid4vci-proof+jwt` | `invalid_proof`, policy |
+| `alg` | `ES256` only (`PROOF_SIGNING_ALGS`, published as `proof_signing_alg_values_supported` from the same constant). No default: a missing `alg`, `none`, HMAC, RSA, EdDSA, ES384 are refused. | `invalid_proof`, policy |
+| `jwk` | EC P-256 with `x`, `y`; no private or symmetric members (`d`, `p`, `q`, `dp`, `dq`, `qi`, `oth`, `k`). Only `kty`, `crv`, `x`, `y` are imported. | `invalid_proof`, policy |
+| Signature, `aud` | Checked by jose, pinned to `PROOF_SIGNING_ALGS` (second line of defence) | `invalid_proof`, signature |
+| `iat` | Not older than 300 s, not more than 30 s in the future (`MAX_PROOF_CLOCK_SKEW_SECONDS`). jose does not check a future `iat` on its own. | `invalid_proof`, policy |
+| `nonce` | Equals the current `c_nonce` | `invalid_nonce`, policy |
+
+Error codes are the ones OID4VCI 1.0 §8.3.1.2 defines. A failed signature used to return `invalid_proof_jwt`, which the spec does not define; it is now `invalid_proof`. The stage (`policy` or `signature`) is on `ProofVerificationError.stage` for logs and tests; it is not sent to the wallet.
+
+Not covered here: durable nonces (#40), HAIP's stricter proof requirements (#25), key attestations.
 
 ## `vct`: URN
 

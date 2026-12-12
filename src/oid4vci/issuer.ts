@@ -148,9 +148,10 @@ export function createCredentialRouter(pseudonymSecret: string): Router {
           holders.push({ thumbprint: result.holderThumbprint, jwk: result.jwk as unknown as Record<string, unknown> });
         } catch (e) {
           const code = e instanceof ProofVerificationError ? e.code : 'invalid_proof';
+          const stage = e instanceof ProofVerificationError ? e.stage : 'signature';
           const msg = (e as Error).message;
-          console.warn('[issuer] Holder proof rejected:', msg);
-          logInterop({ type: 'error', category: 'proof', message: msg, details: { code } });
+          console.warn(`[issuer] Holder proof rejected (${stage}):`, msg);
+          logInterop({ type: 'error', category: 'proof', message: msg, details: { code, stage } });
           res.status(400).json({ error: code, error_description: msg });
           return;
         }
