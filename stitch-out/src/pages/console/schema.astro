@@ -168,7 +168,7 @@ import AdminLayout from '../../layouts/AdminLayout.astro';
             .then(data => {
                 templates = data.templates || [];
                 if (selectTemplate) {
-                    selectTemplate.innerHTML = templates.map(t => `<option value="${t.id}" ${t.id === activeTemplateId ? 'selected' : ''}>${t.displayName} (${t.id})</option>`).join('');
+                    selectTemplate.innerHTML = templates.map(t => `<option value="${escapeHtml(t.id)}" ${t.id === activeTemplateId ? 'selected' : ''}>${escapeHtml(t.displayName)} (${escapeHtml(t.id)})</option>`).join('');
                     
                     // Wait slightly for sourceColumns if it hasn't arrived
                     if (sourceColumns.length === 0) {
@@ -218,8 +218,8 @@ import AdminLayout from '../../layouts/AdminLayout.astro';
 
                 return `<div class="p-3.5 border rounded-xl transition-all flex justify-between items-center group relative ${cardClass}">
                     <div>
-                        <div class="font-mono text-xs font-semibold text-slate-200">${col.name}</div>
-                        <div class="font-mono text-[9px] text-slate-500 mt-0.5">${col.desc}</div>
+                        <div class="font-mono text-xs font-semibold text-slate-200">${escapeHtml(col.name)}</div>
+                        <div class="font-mono text-[9px] text-slate-500 mt-0.5">${escapeHtml(col.desc)}</div>
                     </div>
                     <span class="material-symbols-outlined ${badgeColor} text-lg">drag_indicator</span>
                     ${connectorDot}
@@ -253,7 +253,7 @@ import AdminLayout from '../../layouts/AdminLayout.astro';
                     `<option value="">-- Unmapped --</option>`,
                     ...activeColumns.map(col => {
                         const selected = col.name === currentMapped ? 'selected' : '';
-                        return `<option value="${col.name}" ${selected}>${col.name}</option>`;
+                        return `<option value="${escapeHtml(col.name)}" ${selected}>${escapeHtml(col.name)}</option>`;
                     })
                 ].join('');
 
@@ -265,14 +265,14 @@ import AdminLayout from '../../layouts/AdminLayout.astro';
                     <div class="absolute -left-[6px] top-1/2 -translate-y-1/2 w-2.5 h-2.5 rounded-full bg-emerald-500 border border-slate-950 z-10"></div>
                     <div class="flex justify-between items-start">
                         <div>
-                            <div class="font-mono text-xs font-bold text-white">credentialSubject.${field}</div>
+                            <div class="font-mono text-xs font-bold text-white">credentialSubject.${escapeHtml(field)}</div>
                             <div class="font-mono text-[9px] text-slate-400 mt-0.5">SD Claim Field</div>
                         </div>
                         <span class="material-symbols-outlined ${statusColor} text-base">${statusIcon}</span>
                     </div>
                     <div class="mt-2 flex items-center gap-1.5">
                         <span class="material-symbols-outlined text-xs text-emerald-400">link</span>
-                        <select class="field-mapping-select bg-slate-950 border border-emerald-500/20 rounded px-2.5 py-1 text-[11px] font-mono text-emerald-400 focus:outline-none focus:border-emerald-500 cursor-pointer" data-field="${field}">
+                        <select class="field-mapping-select bg-slate-950 border border-emerald-500/20 rounded px-2.5 py-1 text-[11px] font-mono text-emerald-400 focus:outline-none focus:border-emerald-500 cursor-pointer" data-field="${escapeHtml(field)}">
                             ${optionsHtml}
                         </select>
                     </div>

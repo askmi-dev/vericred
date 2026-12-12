@@ -2,9 +2,14 @@ import type { Router } from 'express';
 import { Router as createRouter } from 'express';
 import { loadConfig } from '../config/loader.js';
 import { listTemplates, getTemplate } from '../credentials/registry.js';
+import { resolveVct } from '../credentials/vct.js';
+import { PROOF_SIGNING_ALGS } from './proof.js';
 
 /** Copies per batch request unless config.credential.batchSize says otherwise. */
 export const DEFAULT_BATCH_SIZE = 10;
+
+/** vct resolution errors already logged (see the metadata route). */
+const loggedVctErrors = new Set<string>();
 
 // Templates must be registered before metadata is served
 import '../credentials/templates/age.js';
@@ -38,6 +43,20 @@ export function createMetadataRouter(): Router {
     const credentialConfigurations: Record<string, unknown> = {};
 
     for (const t of listTemplates()) {
+      // OID4VCI 1.0: vct is REQUIRED for dc+sd-jwt. A template whose vct
+      // override is invalid is left out, so no wallet can request it.
+      let vct: string;
+      try {
+        vct = resolveVct(config, t.id);
+      } catch (e) {
+        // Logged once per message, not on every wallet fetch of the metadata.
+        const msg = (e as Error).message;
+        if (!loggedVctErrors.has(msg)) {
+          loggedVctErrors.add(msg);
+          console.error('[metadata] template left out:', msg);
+        }
+        continue;
+      }
       credentialConfigurations[t.id] = {
         /**
          * Format identifier per OID4VCI draft-13+.
@@ -45,6 +64,9 @@ export function createMetadataRouter(): Router {
          * Some wallets may still expect "vc+sd-jwt" (older drafts) — check your target wallet.
          */
         format: fmt,
+
+        /** Credential type (Collision-Resistant Name), as issued in the vct claim. */
+        vct,
 
         /**
          * Scope value a wallet can request at /token.
@@ -54,7 +76,7 @@ export function createMetadataRouter(): Router {
 
         /**
          * Binding methods: jwk = holder public key embedded in proof header.
-         * Thumbprint bound via cnf.jkt claim in issued credential.
+         * The issued credential embeds that public key as cnf.jwk.
          */
         cryptographic_binding_methods_supported: ['jwk'],
 
@@ -67,7 +89,7 @@ export function createMetadataRouter(): Router {
          */
         proof_types_supported: {
           jwt: {
-            proof_signing_alg_values_supported: ['ES256'],
+            proof_signing_alg_values_supported: [...PROOF_SIGNING_ALGS],
           },
         },
 

@@ -145,9 +145,9 @@ describe('EUDI-Wallet Interoperability and Cryptographic Presentation Test', () 
     const { publicKey: issuerPublicKey } = await getIssuerKeyPair();
     const { payload: jwtPayload } = await jwtVerify(baseJwt, issuerPublicKey);
 
-    expect(jwtPayload.vct).toBe('AgeCredential');
+    expect(jwtPayload.vct).toBe('urn:vericred:localhost%3A3514:AgeCredential');
     expect(jwtPayload._sd_alg).toBe('sha-256');
-    expect(jwtPayload.cnf).toEqual({ jkt: holderThumbprint });
+    expect(jwtPayload.cnf).toEqual({ jwk: { kty: 'EC', crv: 'P-256', x: publicJwk.x, y: publicJwk.y } });
 
     // Verify IETF Token Status List reference (random index, not sequential)
     expect(decodeProtectedHeader(baseJwt).typ).toBe('dc+sd-jwt');
@@ -216,12 +216,12 @@ describe('EUDI-Wallet Interoperability and Cryptographic Presentation Test', () 
 
     // A. Verify the Issuer's signature over the base JWT
     const { payload: verifiedIssuerPayload } = await jwtVerify(verifierBaseJwt, issuerPublicKey);
-    expect(verifiedIssuerPayload.vct).toBe('AgeCredential');
+    expect(verifiedIssuerPayload.vct).toBe('urn:vericred:localhost%3A3514:AgeCredential');
 
     // B. Verify Holder Key Binding (KB-JWT) using the holder's public key
-    const holderCnf = verifiedIssuerPayload.cnf as { jkt: string };
+    const holderCnf = verifiedIssuerPayload.cnf as { jwk: import('jose').JWK };
     expect(holderCnf).toBeDefined();
-    expect(holderCnf.jkt).toBe(holderThumbprint);
+    expect(await calculateJwkThumbprint(holderCnf.jwk, 'sha256')).toBe(holderThumbprint);
 
     // Import the holder public key from the raw key context to verify KB-JWT
     const { payload: verifiedKbPayload } = await jwtVerify(verifierKbJwt, holderKeys.publicKey);

@@ -9,9 +9,9 @@ This guide helps you connect real-world mobile wallets to your VeriCred instance
 | Component | Standard | Note |
 |-----------|----------|------|
 | **Issuance Protocol** | OID4VCI (draft-13+ / 1.0 batch) | Supports Pre-Authorized Code Flow. |
-| **Credential Format** | `dc+sd-jwt` | Modern SD-JWT-VC (Digital Credentials); JWT header `typ` matches. |
+| **Credential Format** | `dc+sd-jwt` | Modern SD-JWT-VC (Digital Credentials); JWT header `typ` matches. Holder key embedded as `cnf.jwk`. Wire profile: [SD_JWT_VC_PROFILE.md](SD_JWT_VC_PROFILE.md). |
 | **Batch Issuance** | OID4VCI 1.0 `proofs.jwt` | Up to `batch_credential_issuance.batch_size` copies, one per holder key, for unlinkable presentations. |
-| **Revocation** | IETF Token Status List | `status.status_list` reference; list served as `application/statuslist+jwt`. |
+| **Revocation** | IETF Token Status List | `status.status_list` reference; list served as `application/statuslist+jwt`. Byte-level contract: [STATUS_LIST_PROFILE.md](STATUS_LIST_PROFILE.md). |
 | **Issuer Trust** | `did:web`, or X.509 `x5c` (HAIP 1.0) | `x5c` when `issuer.certificateChain` is set; see below. |
 | **Key Binding** | JWK Thumbprint | Proof-of-possession via KB-JWT. |
 | **Crypto** | ECDSA P-256 (ES256) | NIST P-256 curve support. |
@@ -85,7 +85,7 @@ Real wallets need to resolve your `did:web` identifier to verify your signature.
 ### "Proof Validation Failed"
 The wallet sends a proof-of-possession JWT. If it fails:
 *   Check the **Issuance Monitor** logs.
-*   Ensure the wallet is using `ES256` for its proof.
+*   Ensure the wallet is using `ES256` for its proof, with an EC P-256 public key in the header `jwk` (no private members) and a correct device clock (`iat` at most 30 s ahead, 300 s old). Rules: [SD_JWT_VC_PROFILE.md](SD_JWT_VC_PROFILE.md#holder-proof-oid4vci-proof-jwt-42).
 *   Verify that the `nonce` in the wallet's proof matches the one issued in the offer.
 
 ## 7. Debugging Tools

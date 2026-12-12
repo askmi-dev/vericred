@@ -19,6 +19,8 @@ import { generateHolders } from './connectors/generator.js';
 import { logStartup, markProcessStart } from './admin/runtime.js';
 import { buildConnector } from './connectors/index.js';
 import { getTemplate, listTemplates } from './credentials/registry.js';
+import { vctConfigErrors } from './credentials/vct.js';
+import { adminSecurityHeaders, sendConsolePage } from './middleware/csp.js';
 
 // Register all built-in templates (side-effect imports)
 import './credentials/templates/age.js';
@@ -64,8 +66,17 @@ const dataPath = config.dataSource.path ?? './data/holders.json';
     startupOk = false;
   }
 
+  // 2. Check vct overrides for every template, independent of the default
+  // type: an invalid or mistyped one would otherwise be burned into credentials.
+  const vctErrors = vctConfigErrors(config, listTemplates().map(t => t.id));
+  if (vctErrors.length > 0) {
+    console.error('[startup] FATAL: vct configuration errors:');
+    for (const err of vctErrors) console.error('  - ' + err);
+    startupOk = false;
+  }
+
   if (template) {
-    // 2. Check field mappings cover required fields
+    // 2b. Check field mappings cover required fields
     const mappingErrors = template.validateMappings(config.fieldMappings);
     if (mappingErrors.length > 0) {
       console.error('[startup] FATAL: Field mapping errors for ' + config.credential.type + ':');
@@ -167,6 +178,11 @@ app.get('/consent/:id([0-9a-f]{32})', (_req, res) => {
   res.sendFile('consent/index.html', { root: resolvedDistPath });
 });
 
+// Security headers for everything under /admin and /console (#49): a
+// script-free CSP, nosniff, no framing. Console pages replace the CSP with a
+// per-response nonce CSP in sendConsolePage.
+app.use(['/admin', '/console'], adminSecurityHeaders);
+
 // Console routes (Admin only)
 app.use('/console', requireAdmin);
 
@@ -188,7 +204,7 @@ app.get('/console/:page(dashboard|holders|schema|monitor|logo|security|setup|rev
     }
   }
 
-  res.sendFile(path.resolve(path.join(distPath, `console/${page}/index.html`)));
+  void sendConsolePage(res, path.resolve(path.join(distPath, `console/${page}/index.html`)));
 });
 
 app.get('/console/:page(dashboard|holders|schema|monitor|logo|security|setup|revoke)/index.html', (req, res) => {
@@ -204,7 +220,7 @@ app.get('/console/:page(dashboard|holders|schema|monitor|logo|security|setup|rev
     }
   }
 
-  res.sendFile(path.resolve(path.join(distPath, `console/${page}/index.html`)));
+  void sendConsolePage(res, path.resolve(path.join(distPath, `console/${page}/index.html`)));
 });
 
 // Dev routes (Development only)

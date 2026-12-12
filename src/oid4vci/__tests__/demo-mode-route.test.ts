@@ -16,7 +16,7 @@
  *    with an unknown NODE_ENV falls outside this condition — an
  *    environment-string check is not a universal production guarantee.
  */
-import { describe, it, expect, beforeAll, afterAll } from 'vitest';
+import { describe, it, expect, beforeAll, afterAll, vi } from 'vitest';
 import { mkdirSync, rmSync, writeFileSync } from 'fs';
 import { generateKeyPair, exportJWK, SignJWT } from 'jose';
 import { loadSecrets } from '../../config/secrets.js';
@@ -215,5 +215,48 @@ describe('#35 review: /credentials issuance guard (startup bypassed)', () => {
       expect(typeof body.credential).toBe('string');
     }
     delete process.env['NODE_ENV'];
+  });
+
+  /** #32: every unbound demo issuance is loud and marked for audit. */
+  it('logs an unbound demo issuance at error level and marks it in the interop log', async () => {
+    const { getInteropLogs } = await import('../interop-logger.js');
+    const code = await getPreAuthCode(serverUrl, adminApiKey);
+    const { token } = await mintToken(serverUrl, code);
+
+    const errorSpy = vi.spyOn(console, 'error');
+    try {
+      const res = await fetch(`${serverUrl}/credentials`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
+        body: JSON.stringify({ format: 'dc+sd-jwt', credential_type: 'AgeCredential' }),
+      });
+      expect(res.status).toBe(200);
+      const loud = errorSpy.mock.calls.map(c => c.join(' ')).filter(l => /DEMO_MODE/.test(l) && /UNBOUND/.test(l));
+      expect(loud).toHaveLength(1);
+    } finally {
+      errorSpy.mockRestore();
+    }
+
+    const entry = getInteropLogs().find(e => e.category === 'issuance');
+    expect(entry?.type).toBe('warning');
+    expect(entry?.message).toMatch(/UNBOUND/);
+    expect(entry?.details).toMatchObject({ holderBinding: 'none', demoFallback: true });
+  });
+
+  it('marks a holder-bound issuance as bound in the interop log, without the demo marker', async () => {
+    const { getInteropLogs } = await import('../interop-logger.js');
+    const code = await getPreAuthCode(serverUrl, adminApiKey);
+    const { token, cNonce } = await mintToken(serverUrl, code);
+    const proofJwt = await holderProofJwt(`http://localhost:${PORT}`, cNonce);
+
+    const res = await fetch(`${serverUrl}/credentials`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
+      body: JSON.stringify({ format: 'dc+sd-jwt', credential_type: 'AgeCredential', proof: { proof_type: 'jwt', jwt: proofJwt } }),
+    });
+    expect(res.status).toBe(200);
+    const entry = getInteropLogs().find(e => e.category === 'issuance');
+    expect(entry?.type).toBe('info');
+    expect(entry?.details).toMatchObject({ holderBinding: 'cnf.jwk', demoFallback: false });
   });
 });

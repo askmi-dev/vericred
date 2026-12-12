@@ -184,7 +184,7 @@ describe('Pre-issuance consent gate', () => {
     expect(credentialRes.status).toBe(200);
     const credData = (await credentialRes.json()) as any;
     const claims = decodeJwt(credData.credential.split('~')[0]) as any;
-    expect(claims.vct).toBe('MembershipCredential');
+    expect(claims.vct).toBe('urn:vericred:localhost%3A3521:MembershipCredential');
 
     // Decode the actual issued disclosures and confirm they equal what
     // was reviewed on the consent screen -- not just that *some*
@@ -260,7 +260,7 @@ describe('Pre-issuance consent gate', () => {
     const credData = (await credentialRes.json()) as any;
 
     const claims = decodeJwt(credData.credential.split('~')[0]) as any;
-    expect(claims.vct).toBe('ConsentTestCredential');
+    expect(claims.vct).toBe('urn:vericred:localhost%3A3521:ConsentTestCredential');
   });
 
   it('approval discards holderData and claims immediately, keeping only a tombstone', async () => {

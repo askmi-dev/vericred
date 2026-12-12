@@ -12,6 +12,7 @@ import { verifyHolderProofJwt, ProofVerificationError } from './proof.js';
 import { logInterop } from './interop-logger.js';
 import { appendProvenanceRecord } from '../provenance/store.js';
 import { DEFAULT_BATCH_SIZE } from './metadata.js';
+import { resolveVct } from '../credentials/vct.js';
 
 // Register all built-in templates
 import '../credentials/templates/age.js';
@@ -147,15 +148,16 @@ export function createCredentialRouter(pseudonymSecret: string): Router {
           holders.push({ thumbprint: result.holderThumbprint, jwk: result.jwk as unknown as Record<string, unknown> });
         } catch (e) {
           const code = e instanceof ProofVerificationError ? e.code : 'invalid_proof';
+          const stage = e instanceof ProofVerificationError ? e.stage : 'signature';
           const msg = (e as Error).message;
-          console.warn('[issuer] Holder proof rejected:', msg);
-          logInterop({ type: 'error', category: 'proof', message: msg, details: { code } });
+          console.warn(`[issuer] Holder proof rejected (${stage}):`, msg);
+          logInterop({ type: 'error', category: 'proof', message: msg, details: { code, stage } });
           res.status(400).json({ error: code, error_description: msg });
           return;
         }
       }
 
-      // Copies bound to the same key share cnf.jkt and would be linkable.
+      // Copies bound to the same key share cnf.jwk and would be linkable.
       if (new Set(holders.map(h => h.thumbprint)).size !== holders.length) {
         res.status(400).json({
           error: 'invalid_proof',
@@ -164,8 +166,9 @@ export function createCredentialRouter(pseudonymSecret: string): Router {
         return;
       }
     } else if (isDemoMode) {
-      // DEMO_MODE only: anonymous fallback — no holder binding
-      console.warn('[issuer] DEMO_MODE: issuing credential without holder proof (no binding)');
+      // DEMO_MODE only: anonymous fallback — no holder binding. Error level
+      // on every issuance, so it can't hide among routine warnings (#32).
+      console.error('[issuer] DEMO_MODE: issuing an UNBOUND credential (no holder proof-of-possession). Anyone holding it can present it. Never acceptable in production.');
       holders.push({ thumbprint: 'anonymous' });
     } else {
       // Production: holder proof is required — fail closed
@@ -185,6 +188,16 @@ export function createCredentialRouter(pseudonymSecret: string): Router {
       template = getTemplate(credentialType);
     } catch (e) {
       res.status(500).json({ error: 'unsupported_credential_type', detail: (e as Error).message });
+      return;
+    }
+    // Resolved before any nonce or status index is consumed: a bad vct
+    // override stops issuance instead of emitting a non-conformant type.
+    let vct: string;
+    try {
+      vct = resolveVct(config, credentialType);
+    } catch (e) {
+      console.error('[issuer]', (e as Error).message);
+      res.status(500).json({ error: 'server_error', error_description: 'credential type is misconfigured' });
       return;
     }
 
@@ -259,19 +272,20 @@ export function createCredentialRouter(pseudonymSecret: string): Router {
 
       /**
        * SD-JWT VC payload (draft-ietf-oauth-sd-jwt-vc):
-       * - cnf.jkt: JWK thumbprint — binds this copy to one holder key
+       * - cnf.jwk: holder public key (public members only) — binds this copy
+       *   to one holder key; verifiers check the KB-JWT against it
        * - _sd_alg, _sd: selective disclosure per IETF SD-JWT spec
        * - status.status_list: IETF Token Status List reference (random idx)
        * - No raw claim values in payload
        */
       const jwt = await getKeyProvider().signJwt({
-        vct: credentialType,
+        vct,
         jti: credentialId,
         iss: identity.iss,
         sub: pseudonym,
         iat,
         exp,
-        ...(holder.jwk ? { cnf: { jkt: holder.thumbprint } } : {}),
+        ...(holder.jwk ? { cnf: { jwk: holder.jwk } } : {}),
         _sd_alg: 'sha-256',
         _sd: sdHashes,
         status: {
@@ -320,11 +334,21 @@ export function createCredentialRouter(pseudonymSecret: string): Router {
     const response: Record<string, unknown> = isBatch
       ? { credentials: issued.map(c => ({ credential: c.credential })) }
       : { credential: issued[0]!.credential, format };
+    // #32: unbound demo issuances are marked, so they can be told apart
+    // from holder-bound ones when the log is reviewed.
+    const demoFallback = !holders[0]?.jwk;
     logInterop({
-      type: 'info',
+      type: demoFallback ? 'warning' : 'info',
       category: 'issuance',
-      message: `Issued ${issued.length}x ${credentialType}`,
-      details: { credentialIds: issued.map(c => c.credentialId), holderEmail },
+      message: demoFallback
+        ? `Issued ${issued.length}x ${credentialType} UNBOUND (DEMO_MODE fallback, no holder proof)`
+        : `Issued ${issued.length}x ${credentialType}`,
+      details: {
+        credentialIds: issued.map(c => c.credentialId),
+        holderEmail,
+        holderBinding: demoFallback ? 'none' : 'cnf.jwk',
+        demoFallback,
+      },
     });
     if (newNonce) {
       response['c_nonce'] = newNonce;
