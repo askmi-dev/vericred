@@ -9,6 +9,7 @@
 import { describe, it, expect, beforeAll, afterAll } from 'vitest';
 import { mkdirSync, rmSync, writeFileSync } from 'fs';
 import { addScriptNonce, consoleCsp, ADMIN_CSP, REFERRER_POLICY } from '../csp.js';
+import { removeTestDir } from '../../__tests__/remove-test-dir.js';
 
 describe('addScriptNonce', () => {
   it('adds the nonce to every script tag, inline and external, any case', () => {
@@ -86,7 +87,8 @@ describe('console and admin responses carry the security headers', () => {
 
   afterAll(() => {
     delete process.env['FRONTEND_DIST_PATH'];
-    rmSync(tempDir, { recursive: true, force: true });
+    // The server keeps a file lock open; Windows needs the retrying helper.
+    removeTestDir(tempDir);
   });
 
   async function getMonitor() {
@@ -102,7 +104,8 @@ describe('console and admin responses carry the security headers', () => {
     expect(nonce).toBeTruthy();
     expect(nonce!.length).toBeGreaterThanOrEqual(22); // >= 128 bit, base64
     expect(body.match(/<script\b/g)).toHaveLength(3);
-    expect(body.match(new RegExp(`<script nonce="${nonce}"`, 'g'))).toHaveLength(3);
+    // Count by plain string split: a base64 nonce can contain '+', which a RegExp would misread.
+    expect(body.split(`<script nonce="${nonce}"`).length - 1).toBe(3);
     expect(res.headers.get('x-content-type-options')).toBe('nosniff');
     expect(res.headers.get('cache-control')).toContain('no-store');
   });
