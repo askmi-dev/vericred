@@ -61,6 +61,7 @@ These are implemented deliberately. Never weaken or remove them without an expli
 2. **Session-bound CSRF:** CSRF tokens are bound to the `admin_session` cookie via `GET /admin/api/csrf-handshake` (with `Cache-Control: no-store`). All state-changing admin APIs require the token in `x-csrf-token` and must fail closed with 403 on missing/mismatched tokens.
 3. **Default PII masking:** `/admin/api/holders` and `/admin/api/credentials` mask names, emails, and claims by default. Unmasking is only allowed when `PII_ADMIN_MODE === 'true'`.
 4. **Secrets:** Issuer keypairs persist in config files (rotatable), not env vars. Never commit keys or `.env`. Use `.env.example` as the template.
+5. **Console output encoding and CSP (#49):** Console pages put server data into `innerHTML` only through the shared `escapeHtml` (`stitch-out/public/assets/console-escape.js`, loaded by `AdminLayout`). Console pages are served through `sendConsolePage` (`src/middleware/csp.ts`) with a per-response nonce CSP; `/admin` and `/console` get a script-free baseline CSP. No inline `on*=` handlers, no new private escape helpers. `src/middleware/__tests__/console-escape.test.ts` fails on a new unescaped interpolation.
 
 ## Conventions
 

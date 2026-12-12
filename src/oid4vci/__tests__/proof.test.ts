@@ -273,3 +273,25 @@ describe('verifyHolderProofJwt — explicit policy (#42)', () => {
     expect([err.code, err.stage]).toEqual(['invalid_nonce', 'policy']);
   });
 });
+
+/** #49: rejection messages reach the admin console; they must not echo raw wallet input. */
+describe('verifyHolderProofJwt — no raw untrusted input in messages (#49)', () => {
+  const b64 = (o: unknown) => Buffer.from(JSON.stringify(o)).toString('base64url');
+  const payload = '<img src=x onerror=alert(1)>';
+
+  it.each([
+    ['typ', { typ: payload, alg: 'ES256', jwk: { kty: 'EC' } }],
+    ['alg', { typ: 'openid4vci-proof+jwt', alg: payload, jwk: { kty: 'EC', crv: 'P-256', x: 'a', y: 'b' } }],
+  ])('does not echo markup from the %s header', async (_name, header) => {
+    const err = await verifyHolderProofJwt(`${b64(header)}.${b64({})}.sig`, ISSUER_URL, 'n').catch(e => e);
+    expect(err).toBeInstanceOf(ProofVerificationError);
+    expect(err.message).not.toMatch(/[<>"']/);
+    expect(err.message).not.toContain('onerror=alert(1)');
+  });
+
+  it('truncates long untrusted values', async () => {
+    const header = { typ: 'x'.repeat(5000), alg: 'ES256' };
+    const err = await verifyHolderProofJwt(`${b64(header)}.${b64({})}.sig`, ISSUER_URL, 'n').catch(e => e);
+    expect(err.message.length).toBeLessThan(200);
+  });
+});

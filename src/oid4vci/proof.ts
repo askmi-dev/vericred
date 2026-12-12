@@ -42,6 +42,18 @@ export const PROOF_SIGNING_ALGS = ['ES256'] as const;
 export const MAX_PROOF_CLOCK_SKEW_SECONDS = 30;
 
 /**
+ * Show a wallet-supplied header value in an error message without echoing it:
+ * rejection messages are written to the interop log and shown in the admin
+ * console (#49). Only a short run of plain token characters survives.
+ */
+function describeUntrusted(value: unknown): string {
+  if (value === undefined) return '(missing)';
+  const text = typeof value === 'string' ? value : JSON.stringify(value) ?? String(value);
+  const safe = text.replace(/[^A-Za-z0-9+._:\/-]/g, '?');
+  return safe.length > 40 ? safe.slice(0, 40) + '...' : safe;
+}
+
+/**
  * JWK members that only appear in private or symmetric keys
  * (RFC 7518 §6.2.2 EC, §6.3.2 RSA, §6.4 oct).
  */
@@ -97,7 +109,7 @@ export async function verifyHolderProofJwt(
   if (header['typ'] !== 'openid4vci-proof+jwt') {
     throw new ProofVerificationError(
       'invalid_proof',
-      `Proof JWT typ must be "openid4vci-proof+jwt", got "${header['typ']}"`,
+      `Proof JWT typ must be openid4vci-proof+jwt, got ${describeUntrusted(header['typ'])}`,
     );
   }
 
@@ -113,7 +125,7 @@ export async function verifyHolderProofJwt(
   if (privateMember) {
     throw new ProofVerificationError(
       'invalid_proof',
-      `Proof JWT header jwk must not contain a private key (member "${privateMember}")`,
+      `Proof JWT header jwk must not contain a private key (member ${privateMember})`,
     );
   }
 
@@ -123,7 +135,7 @@ export async function verifyHolderProofJwt(
   if (typeof alg !== 'string' || !(PROOF_SIGNING_ALGS as readonly string[]).includes(alg)) {
     throw new ProofVerificationError(
       'invalid_proof',
-      `Proof JWT alg must be one of ${PROOF_SIGNING_ALGS.join(', ')}, got ${JSON.stringify(alg ?? null)}`,
+      `Proof JWT alg must be one of ${PROOF_SIGNING_ALGS.join(', ')}, got ${describeUntrusted(alg)}`,
     );
   }
   // Throws (policy) unless EC P-256 with x and y; only these members are imported.

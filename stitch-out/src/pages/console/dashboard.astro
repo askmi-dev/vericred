@@ -216,10 +216,10 @@ import AdminLayout from '../../layouts/AdminLayout.astro';
                     <div class="p-4 flex items-center justify-between bg-emerald-500/5 border-l-2 border-l-emerald-500 transition-colors">
                         <div class="flex items-center gap-3">
                             <div class="w-10 h-10 rounded-xl bg-slate-950 border border-slate-800 flex items-center justify-center text-emerald-400">
-                                <span class="material-symbols-outlined text-lg">${icon}</span>
+                                <span class="material-symbols-outlined text-lg">${escapeHtml(icon)}</span>
                             </div>
                             <div>
-                                <p class="text-xs font-mono font-bold text-white uppercase">${label}</p>
+                                <p class="text-xs font-mono font-bold text-white uppercase">${escapeHtml(label)}</p>
                                 <p class="text-[10px] font-mono text-slate-500 mt-0.5">Primary Active Connector • Latency: 12ms</p>
                             </div>
                         </div>
@@ -279,10 +279,10 @@ import AdminLayout from '../../layouts/AdminLayout.astro';
                                          c.credentialId.includes('membership') ? 'MembershipCredential' : 'AgeCredential';
 
                         return `<tr class="hover:bg-slate-800/10">
-                            <td class="p-4 text-slate-400">${txId}</td>
-                            <td class="p-4">${dateStr}</td>
-                            <td class="p-4 text-emerald-400">${c.holderEmail}</td>
-                            <td class="p-4">${credType}</td>
+                            <td class="p-4 text-slate-400">${escapeHtml(txId)}</td>
+                            <td class="p-4">${escapeHtml(dateStr)}</td>
+                            <td class="p-4 text-emerald-400">${escapeHtml(c.holderEmail)}</td>
+                            <td class="p-4">${escapeHtml(credType)}</td>
                             <td class="p-4">${statusBadge}</td>
                         </tr>`;
                     }).join('');

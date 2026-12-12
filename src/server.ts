@@ -20,6 +20,7 @@ import { logStartup, markProcessStart } from './admin/runtime.js';
 import { buildConnector } from './connectors/index.js';
 import { getTemplate, listTemplates } from './credentials/registry.js';
 import { vctConfigErrors } from './credentials/vct.js';
+import { adminSecurityHeaders, sendConsolePage } from './middleware/csp.js';
 
 // Register all built-in templates (side-effect imports)
 import './credentials/templates/age.js';
@@ -177,6 +178,11 @@ app.get('/consent/:id([0-9a-f]{32})', (_req, res) => {
   res.sendFile('consent/index.html', { root: resolvedDistPath });
 });
 
+// Security headers for everything under /admin and /console (#49): a
+// script-free CSP, nosniff, no framing. Console pages replace the CSP with a
+// per-response nonce CSP in sendConsolePage.
+app.use(['/admin', '/console'], adminSecurityHeaders);
+
 // Console routes (Admin only)
 app.use('/console', requireAdmin);
 
@@ -198,7 +204,7 @@ app.get('/console/:page(dashboard|holders|schema|monitor|logo|security|setup|rev
     }
   }
 
-  res.sendFile(path.resolve(path.join(distPath, `console/${page}/index.html`)));
+  void sendConsolePage(res, path.resolve(path.join(distPath, `console/${page}/index.html`)));
 });
 
 app.get('/console/:page(dashboard|holders|schema|monitor|logo|security|setup|revoke)/index.html', (req, res) => {
@@ -214,7 +220,7 @@ app.get('/console/:page(dashboard|holders|schema|monitor|logo|security|setup|rev
     }
   }
 
-  res.sendFile(path.resolve(path.join(distPath, `console/${page}/index.html`)));
+  void sendConsolePage(res, path.resolve(path.join(distPath, `console/${page}/index.html`)));
 });
 
 // Dev routes (Development only)

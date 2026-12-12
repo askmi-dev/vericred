@@ -30,6 +30,15 @@ No stable/LTS line exists yet. Security-relevant fixes are released as patch bum
 - PII masking is enabled by default. `PII_ADMIN_MODE` is an explicit override; its use should appear in access logs.
 - All external input is validated with Zod schemas; unvalidated request bodies are rejected fail-closed.
 
+## Admin console: output encoding and CSP
+
+Holder records, interop-log messages and credential records can contain text chosen by outsiders (a holder's name in a connected data source, a header in a wallet's proof). The admin console therefore has two independent defences (#49):
+
+- **Escaping:** every server value a console page puts into `innerHTML` passes through one shared `escapeHtml` (`stitch-out/public/assets/console-escape.js`). Proof rejection messages no longer echo wallet input; header values are reduced to plain token characters and truncated.
+- **Content-Security-Policy:** console pages are served with a per-response nonce: `script-src 'self' 'nonce-…'`, `object-src 'none'`, `base-uri 'none'`, `frame-ancestors 'none'`. An injected `<script>` or `on*=` handler does not run even if escaping were missed. `/admin` and `/console` responses carry a script-free baseline CSP, `nosniff`, `X-Frame-Options: DENY` and `Referrer-Policy: same-origin`.
+
+Known allowances: `style-src 'unsafe-inline'` (the Tailwind runtime injects styles), and Google Fonts (`fonts.googleapis.com`, `fonts.gstatic.com`), which also means Google sees admin page loads. Self-hosting the fonts would remove both. The public landing page and the consent page are not covered by this CSP yet.
+
 ## DEMO_MODE (unbound credentials)
 
 `DEMO_MODE=true` generates synthetic holders and lets `POST /credentials` issue **without a holder proof**. Such a credential has no `cnf` and is bound to no key, so anyone who holds a copy can present it. It is for local demos only.

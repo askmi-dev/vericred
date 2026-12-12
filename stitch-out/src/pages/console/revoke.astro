@@ -210,17 +210,17 @@ import AdminLayout from '../../layouts/AdminLayout.astro';
                 const isRevoked = cred.revoked;
                 const revokeButton = isRevoked 
                     ? '<span class="material-symbols-outlined text-slate-600 text-lg">check_circle</span>'
-                    : `<button class="revoke-btn text-red-400 hover:text-red-300 transition-colors p-1" data-id="${cred.credentialId}" title="Revoke this credential">
+                    : `<button class="revoke-btn text-red-400 hover:text-red-300 transition-colors p-1" data-id="${escapeHtml(cred.credentialId)}" title="Revoke this credential">
                          <span class="material-symbols-outlined text-lg">block</span>
                        </button>`;
 
                 return `
                     <tr class="hover:bg-slate-800/50 transition-colors">
-                        <td class="p-4 font-mono text-xs">${cred.credentialId.slice(0, 16)}...</td>
-                        <td class="p-4 font-mono text-xs">${cred.holderEmail || '--'}</td>
-                        <td class="p-4 font-mono text-xs">${cred.statusIndex !== undefined ? cred.statusIndex : '--'}</td>
-                        <td class="p-4 font-mono text-xs">${issuedDate}</td>
-                        <td class="p-4 font-mono text-xs">${revokedDate}</td>
+                        <td class="p-4 font-mono text-xs">${escapeHtml(cred.credentialId.slice(0, 16))}...</td>
+                        <td class="p-4 font-mono text-xs">${escapeHtml(cred.holderEmail || '--')}</td>
+                        <td class="p-4 font-mono text-xs">${escapeHtml(cred.statusIndex !== undefined ? cred.statusIndex : '--')}</td>
+                        <td class="p-4 font-mono text-xs">${escapeHtml(issuedDate)}</td>
+                        <td class="p-4 font-mono text-xs">${escapeHtml(revokedDate)}</td>
                         <td class="p-4">${statusBadge}</td>
                         <td class="p-4 text-right">${revokeButton}</td>
                     </tr>

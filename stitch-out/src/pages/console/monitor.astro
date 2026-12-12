@@ -178,7 +178,7 @@ import AdminLayout from '../../layouts/AdminLayout.astro';
                 if (selectHolder && Array.isArray(holders)) {
                     selectHolder.innerHTML = [
                         `<option value="">-- Select Holder --</option>`,
-                        ...holders.map(h => `<option value="${h.id}">${h.firstName} ${h.lastName} (${h.email})</option>`)
+                        ...holders.map(h => `<option value="${escapeHtml(h.id)}">${escapeHtml(h.firstName)} ${escapeHtml(h.lastName)} (${escapeHtml(h.email)})</option>`)
                     ].join('');
                 }
             })
@@ -197,7 +197,7 @@ import AdminLayout from '../../layouts/AdminLayout.astro';
                 if (selectTemplate) {
                     selectTemplate.innerHTML = [
                         `<option value="">-- Select Profile --</option>`,
-                        ...templates.map(t => `<option value="${t.id}">${t.displayName} (${t.id})</option>`)
+                        ...templates.map(t => `<option value="${escapeHtml(t.id)}">${escapeHtml(t.displayName)} (${escapeHtml(t.id)})</option>`)
                     ].join('');
                 }
             })
@@ -232,7 +232,7 @@ import AdminLayout from '../../layouts/AdminLayout.astro';
                             
                             const revokeBtn = c.revoked 
                                 ? `<span class="text-xs text-slate-500">Revoked</span>`
-                                : `<button class="text-red-400 hover:text-red-300 transition-colors flex items-center gap-1 ml-auto font-semibold uppercase text-[10px] btn-revoke-action" data-id="${c.credentialId}">
+                                : `<button class="text-red-400 hover:text-red-300 transition-colors flex items-center gap-1 ml-auto font-semibold uppercase text-[10px] btn-revoke-action" data-id="${escapeHtml(c.credentialId)}">
                                       <span class="material-symbols-outlined text-[14px]">cancel</span> Revoke
                                   </button>`;
 
@@ -240,9 +240,9 @@ import AdminLayout from '../../layouts/AdminLayout.astro';
                                              c.credentialId.includes('membership') ? 'MembershipCredential' : 'AgeCredential';
 
                             return `<tr class="hover:bg-slate-800/10 transition-colors group">
-                                <td class="p-4 text-slate-500">${dateStr}</td>
-                                <td class="p-4 text-emerald-400 truncate max-w-[180px]" title="${c.holderEmail}">${c.holderEmail}</td>
-                                <td class="p-4 font-semibold">${credType}</td>
+                                <td class="p-4 text-slate-500">${escapeHtml(dateStr)}</td>
+                                <td class="p-4 text-emerald-400 truncate max-w-[180px]" title="${escapeHtml(c.holderEmail)}">${escapeHtml(c.holderEmail)}</td>
+                                <td class="p-4 font-semibold">${escapeHtml(credType)}</td>
                                 <td class="p-4">${statusBadge}</td>
                                 <td class="p-4 text-right">${revokeBtn}</td>
                             </tr>`;
@@ -312,11 +312,11 @@ import AdminLayout from '../../layouts/AdminLayout.astro';
                                 <div class="flex justify-between items-center">
                                     <span class="flex items-center gap-1.5 font-bold uppercase text-[9px] ${color}">
                                         <span class="material-symbols-outlined text-[14px]">${icon}</span>
-                                        ${log.category}
+                                        ${escapeHtml(log.category)}
                                     </span>
-                                    <span class="text-[8px] text-slate-600 font-mono">${time}</span>
+                                    <span class="text-[8px] text-slate-600 font-mono">${escapeHtml(time)}</span>
                                 </div>
-                                <p class="text-[10px] text-slate-300 leading-tight">${log.message}</p>
+                                <p class="text-[10px] text-slate-300 leading-tight">${escapeHtml(log.message)}</p>
                             </div>
                         `;
                     }).join('');
@@ -367,9 +367,12 @@ import AdminLayout from '../../layouts/AdminLayout.astro';
                 // whoever draws the image the power to redeem or approve it first).
                 // The server renders the QR itself and returns it as a data: URL.
                 currentOfferUri = data.consent_url ?? data.offer_uri;
+                // Only a server-rendered PNG data URL may become the image source.
+                const qrSrc = typeof data.qr_data_url === 'string' && data.qr_data_url.startsWith('data:image/png;base64,')
+                    ? data.qr_data_url : '';
                 if (qrContainer) {
                     qrContainer.innerHTML = `
-                        <img src="${data.qr_data_url}" alt="QR Code" class="w-[150px] h-[150px] rounded-lg border border-slate-800 bg-white p-1 mb-2" />
+                        <img src="${escapeHtml(qrSrc)}" alt="QR Code" class="w-[150px] h-[150px] rounded-lg border border-slate-800 bg-white p-1 mb-2" />
                         <span class="text-[10px] font-mono text-emerald-400 font-bold uppercase tracking-wider">QR Code Ready</span>
                     `;
                 }
@@ -387,7 +390,7 @@ import AdminLayout from '../../layouts/AdminLayout.astro';
                     qrContainer.innerHTML = `
                         <span class="material-symbols-outlined text-4xl text-red-500 mb-2">error</span>
                         <span class="text-xs font-mono font-bold text-red-400 uppercase tracking-wider">Failed</span>
-                        <span class="text-[9px] font-mono text-slate-500 mt-1">${err.message}</span>
+                        <span class="text-[9px] font-mono text-slate-500 mt-1">${escapeHtml(err.message)}</span>
                     `;
                 }
                 if (window.triggerToast) {

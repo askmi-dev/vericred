@@ -110,15 +110,7 @@ import AdminLayout from '../../layouts/AdminLayout.astro';
         const modalEmail = document.getElementById('modal-holder-email');
         const pwInput = document.getElementById('new-pw-input');
 
-        function escapeHtml(value) {
-            return String(value ?? '').replace(/[&<>"']/g, (char) => ({
-                '&': '&amp;',
-                '<': '&lt;',
-                '>': '&gt;',
-                '"': '&quot;',
-                "'": '&#39;'
-            }[char]));
-        }
+        // escapeHtml comes from /assets/console-escape.js (AdminLayout, #49).
 
         function refreshCsrf() {
             return fetch('/admin/api/csrf-handshake')
@@ -142,7 +134,7 @@ import AdminLayout from '../../layouts/AdminLayout.astro';
                     updateRegionFilter();
                 })
                 .catch(err => {
-                    tbody.innerHTML = `<tr><td colspan="7" class="p-8 text-center text-red-400">Failed to load subjects: ${err.message}</td></tr>`;
+                    tbody.innerHTML = `<tr><td colspan="7" class="p-8 text-center text-red-400">Failed to load subjects: ${escapeHtml(err.message)}</td></tr>`;
                 });
         }
 
