@@ -30,7 +30,7 @@ SD-JWT VC draft-11 says `cnf` is REQUIRED for key binding and RECOMMENDS a JWK (
 
 Privacy: `jwk` and `jkt` are equally linkable. Both are unique per holder key. Unlinkability comes from batch issuance with one fresh key per copy (`unlinkable-batch.test.ts`), not from the `cnf` form.
 
-Security boundary: the key is rebuilt from `kty`, `crv`, `x`, `y` only (`publicHolderJwk` in `src/oid4vci/proof.ts`). A wallet that wrongly sends its private `d`, or extra members, never gets them published in the credential. Keys other than EC P-256 are refused with `invalid_proof`, matching the advertised `ES256`. Stricter checks on the proof itself (algorithm allowlist, rejecting private JWKs outright) are #42.
+Security boundary: the key is rebuilt from `kty`, `crv`, `x`, `y` only (`publicHolderJwk` in `src/oid4vci/proof.ts`). Extra public members (`kid`, `use`, …) are dropped. A proof whose header `jwk` carries private or symmetric key material (`d`, `p`, `q`, `dp`, `dq`, `qi`, `oth`, `k`) is **refused** with `invalid_proof` before the key is imported (OID4VCI 1.0 Appendix F.4: the header jwk MUST NOT contain a private key). Refused, not stripped: a wallet that sent its private key has leaked it, so binding a credential to that key would be worthless. Keys other than EC P-256 are refused with `invalid_proof`, matching the advertised `ES256`. Still open in #42: an explicit algorithm allowlist in `jwtVerify` and bounds for `iat` in the future.
 
 ### Migration
 
@@ -63,7 +63,7 @@ Known limits:
 - rejected: KB-JWT signed by another key, wrong audience, wrong nonce, `sd_hash` not covering the presentation
 - rejected after revocation, read through the library's own Token Status List reader (`@owf/token-status-list`). This is the independent end-to-end check for #43.
 
-Tests were run 2026-12-12 on Node 22.23.5 with vitest 5.0.3, based on VeriCred `0108f42` plus this change. To show the tests catch errors, faults were introduced and each made a test fail: `cnf.jkt` (the original state), copying the unfiltered holder JWK (`d` appears in `cnf`), MSB-first status bits.
+Tests were run 2026-12-12 on Node 22.23.5 with vitest 5.0.3, based on VeriCred `0108f42` plus this change. To show the tests catch errors, faults were introduced and each made a test fail: `cnf.jkt` (the original state), copying the unfiltered holder JWK (`d` appears in `cnf`), MSB-first status bits, and (review follow-up) removing `d` from the private-member check (the `d` rejection test fails).
 
 The same test pins the URN `vct`, checks that it matches the metadata, and makes the independent verifier enforce it (`expectedVct`). Unit tests for derivation, port encoding, overrides and rejection of invalid overrides: `src/credentials/__tests__/vct.test.ts`.
 

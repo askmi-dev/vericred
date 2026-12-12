@@ -29,6 +29,8 @@ async function makeProofJwt(opts: {
   includeJwk?: boolean;
   privateKey?: KeyLike;
   publicKey?: KeyLike;
+  /** Extra members merged into the header jwk (e.g. a leaked private `d`). */
+  extraJwk?: Record<string, unknown>;
 }): Promise<{ jwt: string; thumbprint: string }> {
   const alg = opts.alg ?? 'ES256';
   const keys = opts.privateKey
@@ -43,7 +45,7 @@ async function makeProofJwt(opts: {
     .setProtectedHeader({
       alg,
       typ: opts.typ ?? 'openid4vci-proof+jwt',
-      ...(opts.includeJwk !== false ? { jwk: publicJwk } : {}),
+      ...(opts.includeJwk !== false ? { jwk: { ...publicJwk, ...(opts.extraJwk ?? {}) } } : {}),
     })
     .sign(keys.privateKey);
 
@@ -139,6 +141,25 @@ describe('ProofVerificationError', () => {
       expect(e).toBeInstanceOf(ProofVerificationError);
       expect((e as ProofVerificationError).code).toBe('invalid_nonce');
     }
+  });
+});
+
+describe('verifyHolderProofJwt — private key material in the header (OID4VCI 1.0 F.4, #42)', () => {
+  it('rejects a proof whose jwk carries the private scalar d, even with a valid signature', async () => {
+    const keys = await generateKeyPair('ES256', { extractable: true });
+    const { d } = await exportJWK(keys.privateKey);
+    const { jwt } = await makeProofJwt({ nonce: 'n1', ...keys, extraJwk: { d } });
+    const err = await verifyHolderProofJwt(jwt, ISSUER_URL, 'n1').catch(e => e);
+    expect(err).toBeInstanceOf(ProofVerificationError);
+    expect(err.code).toBe('invalid_proof');
+    expect(err.message).toMatch(/private key/i);
+  });
+
+  it.each(['p', 'q', 'dp', 'dq', 'qi', 'oth', 'k'])('rejects a jwk carrying the private/symmetric member %s', async (member) => {
+    const { jwt } = await makeProofJwt({ nonce: 'n1', extraJwk: { [member]: 'AAAA' } });
+    const err = await verifyHolderProofJwt(jwt, ISSUER_URL, 'n1').catch(e => e);
+    expect(err).toBeInstanceOf(ProofVerificationError);
+    expect(err.message).toMatch(/private key/i);
   });
 });
 

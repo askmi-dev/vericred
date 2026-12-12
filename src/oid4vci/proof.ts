@@ -22,6 +22,12 @@ import type { JWK } from 'jose';
 
 const MAX_PROOF_AGE_SECONDS = 300; // 5 minutes
 
+/**
+ * JWK members that only appear in private or symmetric keys
+ * (RFC 7518 §6.2.2 EC, §6.3.2 RSA, §6.4 oct).
+ */
+const PRIVATE_JWK_MEMBERS = ['d', 'p', 'q', 'dp', 'dq', 'qi', 'oth', 'k'] as const;
+
 export interface HolderProofResult {
   /** RFC 7638 JWK thumbprint — used as input to pairwise pseudonym */
   holderThumbprint: string;
@@ -72,6 +78,16 @@ export async function verifyHolderProofJwt(
   const jwk = header['jwk'] as JWK | undefined;
   if (!jwk || typeof jwk !== 'object') {
     throw new ProofVerificationError('invalid_proof', 'Proof JWT header must include holder public key as "jwk"');
+  }
+  // OID4VCI 1.0 F.4: the header jwk MUST NOT contain a private key. Refused,
+  // not stripped: a wallet that sends its private key has leaked it, and the
+  // holder binding of that key can no longer be trusted (#42).
+  const privateMember = PRIVATE_JWK_MEMBERS.find(m => m in jwk);
+  if (privateMember) {
+    throw new ProofVerificationError(
+      'invalid_proof',
+      `Proof JWT header jwk must not contain a private key (member "${privateMember}")`,
+    );
   }
 
   const alg = (header['alg'] as string | undefined) ?? 'ES256';

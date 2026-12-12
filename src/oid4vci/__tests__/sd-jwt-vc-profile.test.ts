@@ -100,8 +100,6 @@ describe('SD-JWT VC output profile (independent verifier)', () => {
 
     holder = await generateKeyPair('ES256');
     holderPublicJwk = await exportJWK(holder.publicKey);
-    // A careless wallet that also sends its private scalar must not get it published.
-    const leakyJwk = { ...holderPublicJwk, d: (await exportJWK(holder.privateKey)).d };
 
     await import('../../server.js');
     await new Promise(r => setTimeout(r, 500));
@@ -121,7 +119,7 @@ describe('SD-JWT VC output profile (independent verifier)', () => {
       body: JSON.stringify({ grant_type: 'urn:ietf:params:oauth:grant-type:pre-authorized_code', 'pre-authorized_code': code }),
     })).json() as any;
     const proof = await new SignJWT({ aud: SERVER, iat: Math.floor(Date.now() / 1000), nonce: token.c_nonce })
-      .setProtectedHeader({ alg: 'ES256', typ: 'openid4vci-proof+jwt', jwk: leakyJwk })
+      .setProtectedHeader({ alg: 'ES256', typ: 'openid4vci-proof+jwt', jwk: holderPublicJwk })
       .sign(holder.privateKey);
     const res = await fetch(`${SERVER}/credentials`, {
       method: 'POST',
