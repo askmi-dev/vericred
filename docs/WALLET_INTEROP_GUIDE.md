@@ -11,7 +11,7 @@ This guide helps you connect real-world mobile wallets to your VeriCred instance
 | **Issuance Protocol** | OID4VCI (draft-13+ / 1.0 batch) | Supports Pre-Authorized Code Flow. |
 | **Credential Format** | `dc+sd-jwt` | Modern SD-JWT-VC (Digital Credentials); JWT header `typ` matches. |
 | **Batch Issuance** | OID4VCI 1.0 `proofs.jwt` | Up to `batch_credential_issuance.batch_size` copies, one per holder key, for unlinkable presentations. |
-| **Revocation** | IETF Token Status List | `status.status_list` reference; list served as `application/statuslist+jwt`. |
+| **Revocation** | IETF Token Status List | `status.status_list` reference; list served as `application/statuslist+jwt`. Byte-level contract: [STATUS_LIST_PROFILE.md](STATUS_LIST_PROFILE.md). |
 | **Issuer Trust** | `did:web`, or X.509 `x5c` (HAIP 1.0) | `x5c` when `issuer.certificateChain` is set; see below. |
 | **Key Binding** | JWK Thumbprint | Proof-of-possession via KB-JWT. |
 | **Crypto** | ECDSA P-256 (ES256) | NIST P-256 curve support. |
