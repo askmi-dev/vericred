@@ -172,7 +172,9 @@ try {
   const did = await (await fetch(`${url}/.well-known/did.json`)).json();
   const issuerKey = await importJWK(did.verificationMethod[0].publicKeyJwk, 'ES256');
   const verified = await jwtVerify(parts[0], issuerKey);
-  assert.equal(verified.payload.cnf.jkt, await calculateJwkThumbprint(jwk));
+  // #45: holder key embedded as cnf.jwk, public P-256 members only.
+  assert.deepEqual(verified.payload.cnf, { jwk: { kty: 'EC', crv: 'P-256', x: jwk.x, y: jwk.y } });
+  assert.equal(await calculateJwkThumbprint(verified.payload.cnf.jwk), await calculateJwkThumbprint(jwk));
   const disclosed = Object.fromEntries(parts.slice(1).filter(Boolean).map((part) => {
     const [, key, value] = JSON.parse(Buffer.from(part, 'base64url').toString());
     return [key, value];
