@@ -19,6 +19,7 @@ import { generateHolders } from './connectors/generator.js';
 import { logStartup, markProcessStart } from './admin/runtime.js';
 import { buildConnector } from './connectors/index.js';
 import { getTemplate, listTemplates } from './credentials/registry.js';
+import { vctConfigErrors } from './credentials/vct.js';
 
 // Register all built-in templates (side-effect imports)
 import './credentials/templates/age.js';
@@ -73,7 +74,15 @@ const dataPath = config.dataSource.path ?? './data/holders.json';
       startupOk = false;
     }
 
-    // 3. Check templateOptions (if template supports it)
+    // 3. Check vct overrides: an invalid value would otherwise be burned into credentials
+    const vctErrors = vctConfigErrors(config);
+    if (vctErrors.length > 0) {
+      console.error('[startup] FATAL: vct configuration errors:');
+      for (const err of vctErrors) console.error('  - ' + err);
+      startupOk = false;
+    }
+
+    // 4. Check templateOptions (if template supports it)
     if (template.validateOptions) {
       const optErrors = template.validateOptions(config.templateOptions ?? {});
       if (optErrors.length > 0) {

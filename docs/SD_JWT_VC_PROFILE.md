@@ -1,6 +1,6 @@
 # SD-JWT VC Output Profile
 
-Status: partly decided, 2026-12-12. Tracking: #45. Cross-repo contract table: #86.
+Status: decided, 2026-12-12. Tracking: #45. Cross-repo contract table: #86.
 
 This file states what a VeriCred credential looks like on the wire, so wallets and verifiers (miTch or any other) can implement against it. It is a contract description, not a conformance certificate.
 
@@ -20,7 +20,7 @@ This file states what a VeriCred credential looks like on the wire, so wallets a
 | JOSE header `typ` | `dc+sd-jwt` (SD-JWT VC draft-11). `config.credential.format: "vc+sd-jwt"` exists only for wallets on pre-Nov-2024 drafts; draft-11 asks verifiers to accept both for a transition period. Do not set it without a concrete wallet that needs it. | ✅ decided |
 | `alg` | ES256, `x5c` when a certificate chain is configured | ✅ |
 | `cnf` | `{ "jwk": { "kty": "EC", "crv": "P-256", "x", "y" } }`, public members only | ✅ decided (this change) |
-| `vct` | currently the internal template ID (e.g. `AgeCredential`) | ❌ **open**, see below |
+| `vct` | URN, default `urn:vericred:<issuer-host>:<templateId>`, overridable per template; also published in metadata | ✅ decided, see below |
 | `status` | `status.status_list { idx, uri }` | ✅ see status profile |
 | `iss`, `iat`, `exp`, `sub`, `jti`, `_sd`, `_sd_alg: sha-256` | `iat`/`exp` rounded to the UTC day (batch unlinkability); `sub` is a pairwise pseudonym | unchanged |
 
@@ -36,17 +36,24 @@ Security boundary: the key is rebuilt from `kty`, `crv`, `x`, `y` only (`publicH
 
 Credentials issued before this change carry `cnf.jkt`. They stay valid and revocable until `exp` (default 365 days), but a verifier cannot check their key binding. Wallets that need verifiable binding should request a fresh credential. There is no automatic re-issuance.
 
-## Open decision: `vct`
+## `vct`: URN
 
-Draft-11 requires a Collision-Resistant Name (RFC 7515 §2). OID4VCI 1.0 requires `vct` in each `credential_configurations_supported` entry. miTch rejects non-URI values. Today VeriCred uses the template ID and does not publish `vct` in metadata, so wallets that check this reject the credential.
+Decided 2026-12-12 (owner). Draft-11 requires a Collision-Resistant Name (RFC 7515 §2), and OID4VCI 1.0 requires `vct` in each `credential_configurations_supported` entry.
 
-Options under consideration (owner decision pending):
+| | |
+|---|---|
+| Default | `urn:vericred:<issuer-host>:<templateId>`, e.g. `urn:vericred:issuer.example.de:AgeCredential`. Host lowercased, port percent-encoded (`localhost%3A3000`) as in `did:web`, so it stays one segment. |
+| Override | `credential.vct` in the config, per template ID, e.g. `{ "AgeCredential": "urn:eu:example:age:1" }` for a type an ecosystem defines. Must be an absolute URI. Otherwise startup fails, and issuance (500) and metadata (entry left out) fail closed. |
+| Metadata | Every `credential_configurations_supported` entry carries the same `vct` that is issued. |
+| Separation | The template ID stays the `credential_configuration_id` and the input to the pairwise `sub` pseudonym, so existing pseudonyms do not change. |
+| Code | `src/credentials/vct.ts`, used by `src/oid4vci/issuer.ts`, `src/oid4vci/metadata.ts`, `src/server.ts` (startup check). |
 
-1. **URN**, e.g. `urn:vericred:<issuer-domain>:AgeCredential`, overridable per template. Verifiers never contact the issuer, so verifications can't be tracked, and the style matches the EUDI one (`urn:eudi:pid:1`). Type Metadata only via a registry or local cache.
-2. **HTTPS URL at the issuer**, e.g. `https://<issuer>/vct/AgeCredential`. Allows Type Metadata retrieval (draft-11, "Retrieving Type Metadata"), but each retrieval tells the issuer that a verification is taking place, and the type is tied to the domain.
-3. **Config only**, no default. Every operator sets `vct` per template; startup fails without it.
+Why a URN rather than an HTTPS URL: a URN gives verifiers nothing to fetch. With an HTTPS `vct`, a verifier may retrieve Type Metadata from the issuer on each verification, which would let the issuer observe when and where credentials are used. Type Metadata, if needed later, can come from a registry or local cache (draft-11 allows both).
 
-Whichever is chosen: keep the internal template ID / `credential_configuration_id` separate from `vct`, publish `vct` in metadata, and decide whether old `vct` values stay accepted anywhere.
+Known limits:
+- `vericred` is not a registered URN namespace (RFC 8141). The same applies to the EUDI-style `urn:eudi:…` names. Uniqueness rests on the issuer host inside the name, not on IANA registration.
+- The value is fixed in every credential. Changing `issuer.url` (the host) or an override changes the `vct` of **new** credentials only. Verifiers that pin a `vct` must be told.
+- Credentials issued before this change carry the bare template ID (e.g. `AgeCredential`). Strict verifiers, miTch included, reject them. They expire normally; there is no re-issuance.
 
 ## Evidence
 
@@ -58,4 +65,6 @@ Whichever is chosen: keep the internal template ID / `credential_configuration_i
 
 Tests were run 2026-12-12 on Node 22.23.5 with vitest 5.0.3, based on VeriCred `0108f42` plus this change. To show the tests catch errors, faults were introduced and each made a test fail: `cnf.jkt` (the original state), copying the unfiltered holder JWK (`d` appears in `cnf`), MSB-first status bits.
 
-**Not covered:** wallets other than this library, `vct` (open), and a run against miTch.
+The same test pins the URN `vct`, checks that it matches the metadata, and makes the independent verifier enforce it (`expectedVct`). Unit tests for derivation, port encoding, overrides and rejection of invalid overrides: `src/credentials/__tests__/vct.test.ts`.
+
+**Not covered:** wallets other than this library, a run against miTch, and the startup refusal on an invalid override (`vctConfigErrors` is unit-tested; its wiring in `server.ts` is not exercised by a test).

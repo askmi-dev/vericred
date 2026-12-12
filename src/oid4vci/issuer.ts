@@ -12,6 +12,7 @@ import { verifyHolderProofJwt, ProofVerificationError } from './proof.js';
 import { logInterop } from './interop-logger.js';
 import { appendProvenanceRecord } from '../provenance/store.js';
 import { DEFAULT_BATCH_SIZE } from './metadata.js';
+import { resolveVct } from '../credentials/vct.js';
 
 // Register all built-in templates
 import '../credentials/templates/age.js';
@@ -187,6 +188,16 @@ export function createCredentialRouter(pseudonymSecret: string): Router {
       res.status(500).json({ error: 'unsupported_credential_type', detail: (e as Error).message });
       return;
     }
+    // Resolved before any nonce or status index is consumed: a bad vct
+    // override stops issuance instead of emitting a non-conformant type.
+    let vct: string;
+    try {
+      vct = resolveVct(config, credentialType);
+    } catch (e) {
+      console.error('[issuer]', (e as Error).message);
+      res.status(500).json({ error: 'server_error', error_description: 'credential type is misconfigured' });
+      return;
+    }
 
     // A claims snapshot present on the token entry means this code went
     // through the consent gate: issue exactly what the holder reviewed
@@ -266,7 +277,7 @@ export function createCredentialRouter(pseudonymSecret: string): Router {
        * - No raw claim values in payload
        */
       const jwt = await getKeyProvider().signJwt({
-        vct: credentialType,
+        vct,
         jti: credentialId,
         iss: identity.iss,
         sub: pseudonym,

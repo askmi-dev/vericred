@@ -178,7 +178,7 @@ describe('Task 4: Dynamic Issuance and Smart Mapping E2E Integration', () => {
 
     // Decode signed JWT header and payload
     const claims = decodeJwt(jwtPart) as any;
-    expect(claims.vct).toBe('EmployeeCredential'); // Purpose limitation enforced!
+    expect(claims.vct).toBe('urn:vericred:localhost%3A3513:EmployeeCredential'); // Purpose limitation enforced!
     expect(claims.iss).toBe('did:web:localhost%3A3513');
     expect(claims.cnf).toEqual({ jwk: { kty: 'EC', crv: 'P-256', x: expect.any(String), y: expect.any(String) } });
 

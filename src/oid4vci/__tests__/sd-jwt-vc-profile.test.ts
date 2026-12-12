@@ -83,6 +83,7 @@ describe('SD-JWT VC output profile (independent verifier)', () => {
     expectedKeyBindingAudience: VERIFIER_AUD,
     allowedIssuerAlgorithms: ['ES256'],
     allowedKeyBindingAlgorithms: ['ES256'],
+    expectedVct: `urn:vericred:localhost%3A${PORT}:AgeCredential`,
   };
 
   beforeAll(async () => {
@@ -140,6 +141,13 @@ describe('SD-JWT VC output profile (independent verifier)', () => {
     expect(payload.cnf).toEqual({
       jwk: { kty: 'EC', crv: 'P-256', x: holderPublicJwk.x, y: holderPublicJwk.y },
     });
+  });
+
+  it('uses a URN vct that matches the issuer metadata, separate from the configuration ID', async () => {
+    const { vct } = decodeJwt(credential.split('~')[0]!) as { vct: string };
+    expect(vct).toBe(`urn:vericred:localhost%3A${PORT}:AgeCredential`);
+    const meta = await (await fetch(`${SERVER}/.well-known/openid-credential-issuer`)).json() as any;
+    expect(meta.credential_configurations_supported.AgeCredential.vct).toBe(vct);
   });
 
   it('verifies end to end: issuer signature, disclosures, key binding from cnf, status VALID', async () => {

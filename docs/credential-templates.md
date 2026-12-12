@@ -14,6 +14,14 @@ Configure the active template in `vericred.config.json`:
 }
 ```
 
+Each credential carries a `vct` (credential type). By default it is `urn:vericred:<issuer-host>:<type>`, e.g. `urn:vericred:issuer.example.de:AgeCredential`. To use a type defined by your ecosystem, set it per template; the value must be an absolute URI, otherwise the gateway refuses to start:
+
+```json
+{ "credential": { "type": "AgeCredential", "expiresInDays": 30, "vct": { "AgeCredential": "urn:eu:example:age:1" } } }
+```
+
+The `vct` is fixed in every issued credential, so choose it before going live. See [SD_JWT_VC_PROFILE.md](SD_JWT_VC_PROFILE.md).
+
 ---
 
 ## AgeCredential
