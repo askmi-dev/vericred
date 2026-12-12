@@ -1,5 +1,6 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { loadPostgresConnector } from '../postgres.js';
+import { SourceUnavailableError } from '../errors.js';
 
 const mockQuery = vi.fn();
 
@@ -72,8 +73,9 @@ describe('PostgreSQL Connector', () => {
     expect(result).toBeNull();
   });
 
-  it('logs error and returns null on query exception', async () => {
-    mockQuery.mockRejectedValueOnce(new Error('Connection timeout'));
+  // #68: an outage must not look like "holder not found".
+  it('throws SourceUnavailableError on query exception and logs no driver message', async () => {
+    mockQuery.mockRejectedValueOnce(Object.assign(new Error('connect ECONNREFUSED db.internal:5432 user=admin'), { code: 'ECONNREFUSED' }));
 
     const connector = loadPostgresConnector(
       {
@@ -85,10 +87,26 @@ describe('PostgreSQL Connector', () => {
     );
 
     const consoleSpy = vi.spyOn(console, 'error').mockImplementation(() => {});
-    const result = await connector.lookup('error@example.com');
-    
-    expect(result).toBeNull();
-    expect(consoleSpy).toHaveBeenCalled();
+    await expect(connector.lookup('error@example.com')).rejects.toMatchObject({
+      name: 'SourceUnavailableError',
+      connectorType: 'postgres',
+      reason: 'ECONNREFUSED',
+    });
+    const logged = consoleSpy.mock.calls.flat().join(' ');
+    expect(logged).toContain('ECONNREFUSED');
+    expect(logged).not.toContain('db.internal');
+    expect(logged).not.toContain('error@example.com');
+    consoleSpy.mockRestore();
+  });
+
+  it('getSchema throws instead of returning placeholder columns when the source is down', async () => {
+    mockQuery.mockRejectedValueOnce(new Error('Connection timeout'));
+    const connector = loadPostgresConnector(
+      { connectionString: 'postgresql://localhost:5432/mydb', table: 'students_records', identifierColumn: 'email' },
+      pseudonymSecret
+    );
+    const consoleSpy = vi.spyOn(console, 'error').mockImplementation(() => {});
+    await expect(connector.getSchema()).rejects.toBeInstanceOf(SourceUnavailableError);
     consoleSpy.mockRestore();
   });
 });
