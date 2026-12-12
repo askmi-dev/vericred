@@ -18,7 +18,8 @@ const serverUrl = `http://localhost:${PORT}`;
 const adminApiKey = loadSecrets().adminApiKey;
 
 /** Values every copy of a credential type legitimately has in common. */
-const SHAREABLE_KEYS = new Set(['iss', 'vct', 'iat', 'exp', '_sd_alg', 'uri']);
+// kty/crv of cnf.jwk are the same for every P-256 holder; the key itself (x, y) must still differ.
+const SHAREABLE_KEYS = new Set(['iss', 'vct', 'iat', 'exp', '_sd_alg', 'uri', 'kty', 'crv']);
 
 async function newProof(cNonce: string) {
   const keys = await generateKeyPair('ES256');

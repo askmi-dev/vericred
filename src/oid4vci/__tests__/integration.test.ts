@@ -6,7 +6,7 @@
  *   2. Wallet exchanges code for access token + c_nonce
  *   3. Wallet builds holder proof JWT (signed with holder key)
  *   4. Wallet POSTs to /credentials with proof
- *   5. Test verifies credential structure: _sd, _sd_alg, cnf.jkt, no raw claims
+ *   5. Test verifies credential structure: _sd, _sd_alg, cnf.jwk, no raw claims
  *   6. Test verifies disclosures are parseable and match _sd hashes
  *
  * This test does NOT spin up an HTTP server — it calls the layer logic directly.

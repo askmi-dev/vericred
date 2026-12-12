@@ -54,7 +54,7 @@ export function createMetadataRouter(): Router {
 
         /**
          * Binding methods: jwk = holder public key embedded in proof header.
-         * Thumbprint bound via cnf.jkt claim in issued credential.
+         * The issued credential embeds that public key as cnf.jwk.
          */
         cryptographic_binding_methods_supported: ['jwk'],
 

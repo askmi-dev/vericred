@@ -9,14 +9,14 @@
  *  - Stale iat rejected
  *  - Wrong nonce rejected
  *  - Invalid signature rejected
- *  - JWT payload contains cnf.jkt after issuance
+ *  - JWT payload contains cnf.jwk after issuance
  *  - Missing proof fails outside DEMO_MODE
  */
 
 import { describe, it, expect, beforeAll } from 'vitest';
 import { generateKeyPair, exportJWK, SignJWT, calculateJwkThumbprint } from 'jose';
 import type { KeyLike } from 'jose';
-import { verifyHolderProofJwt, ProofVerificationError } from '../proof.js';
+import { verifyHolderProofJwt, ProofVerificationError, publicHolderJwk } from '../proof.js';
 
 const ISSUER_URL = 'http://localhost:3100';
 
@@ -139,5 +139,22 @@ describe('ProofVerificationError', () => {
       expect(e).toBeInstanceOf(ProofVerificationError);
       expect((e as ProofVerificationError).code).toBe('invalid_nonce');
     }
+  });
+});
+
+describe('publicHolderJwk (#45: key embedded as cnf.jwk)', () => {
+  it('keeps only the public EC P-256 members and drops a private d', async () => {
+    const { privateKey } = await generateKeyPair('ES256', { extractable: true });
+    const full = await exportJWK(privateKey);
+    expect(full.d).toBeTruthy();
+    expect(publicHolderJwk({ ...full, kid: 'k1', use: 'sig' })).toEqual({ kty: 'EC', crv: 'P-256', x: full.x, y: full.y });
+  });
+
+  it('refuses keys other than EC P-256', async () => {
+    const { publicKey: p384 } = await generateKeyPair('ES384');
+    expect(() => publicHolderJwk({ kty: 'RSA', n: 'x', e: 'AQAB' })).toThrow(ProofVerificationError);
+    const p384Jwk = await exportJWK(p384);
+    expect(() => publicHolderJwk(p384Jwk)).toThrow(ProofVerificationError);
+    expect(() => publicHolderJwk({ kty: 'EC', crv: 'P-256', x: 'only-x' })).toThrow(ProofVerificationError);
   });
 });

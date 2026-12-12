@@ -155,7 +155,7 @@ export function createCredentialRouter(pseudonymSecret: string): Router {
         }
       }
 
-      // Copies bound to the same key share cnf.jkt and would be linkable.
+      // Copies bound to the same key share cnf.jwk and would be linkable.
       if (new Set(holders.map(h => h.thumbprint)).size !== holders.length) {
         res.status(400).json({
           error: 'invalid_proof',
@@ -259,7 +259,8 @@ export function createCredentialRouter(pseudonymSecret: string): Router {
 
       /**
        * SD-JWT VC payload (draft-ietf-oauth-sd-jwt-vc):
-       * - cnf.jkt: JWK thumbprint — binds this copy to one holder key
+       * - cnf.jwk: holder public key (public members only) — binds this copy
+       *   to one holder key; verifiers check the KB-JWT against it
        * - _sd_alg, _sd: selective disclosure per IETF SD-JWT spec
        * - status.status_list: IETF Token Status List reference (random idx)
        * - No raw claim values in payload
@@ -271,7 +272,7 @@ export function createCredentialRouter(pseudonymSecret: string): Router {
         sub: pseudonym,
         iat,
         exp,
-        ...(holder.jwk ? { cnf: { jkt: holder.thumbprint } } : {}),
+        ...(holder.jwk ? { cnf: { jwk: holder.jwk } } : {}),
         _sd_alg: 'sha-256',
         _sd: sdHashes,
         status: {

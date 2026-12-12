@@ -180,7 +180,7 @@ describe('Task 4: Dynamic Issuance and Smart Mapping E2E Integration', () => {
     const claims = decodeJwt(jwtPart) as any;
     expect(claims.vct).toBe('EmployeeCredential'); // Purpose limitation enforced!
     expect(claims.iss).toBe('did:web:localhost%3A3513');
-    expect(claims.cnf).toEqual({ jkt: expect.any(String) });
+    expect(claims.cnf).toEqual({ jwk: { kty: 'EC', crv: 'P-256', x: expect.any(String), y: expect.any(String) } });
 
     // Verify selective disclosure hashes exist in the payload
     expect(claims._sd).toBeInstanceOf(Array);

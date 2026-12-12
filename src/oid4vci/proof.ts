@@ -25,7 +25,10 @@ const MAX_PROOF_AGE_SECONDS = 300; // 5 minutes
 export interface HolderProofResult {
   /** RFC 7638 JWK thumbprint — used as input to pairwise pseudonym */
   holderThumbprint: string;
-  /** Holder public JWK — stored in cnf.jkt of the issued credential */
+  /**
+   * Holder public JWK, public members only ({kty, crv, x, y}). Embedded as
+   * cnf.jwk in the issued credential, so a verifier can check the KB-JWT.
+   */
   jwk: JWK;
 }
 
@@ -122,5 +125,17 @@ export async function verifyHolderProofJwt(
     );
   }
 
-  return { holderThumbprint, jwk };
+  return { holderThumbprint, jwk: publicHolderJwk(jwk) };
+}
+
+/**
+ * Reduce a holder JWK to its public EC P-256 members. The credential embeds
+ * this key, so it must never carry anything else the wallet sent (above all
+ * a private `d`). Only P-256 is advertised (ES256), so other keys are refused.
+ */
+export function publicHolderJwk(jwk: JWK): JWK {
+  if (jwk.kty !== 'EC' || jwk.crv !== 'P-256' || typeof jwk.x !== 'string' || typeof jwk.y !== 'string') {
+    throw new ProofVerificationError('invalid_proof', 'Holder key must be an EC P-256 public key');
+  }
+  return { kty: 'EC', crv: 'P-256', x: jwk.x, y: jwk.y };
 }

@@ -35,7 +35,7 @@ Worked example from the spec: statuses `[1,0,0,1,1,1,0,1, 1,1,0,0,0,1,0,1]` for 
 To show the tests actually catch errors, three faults were introduced one at a time and the tests then failed (2026-12-12, VeriCred `0108f42`, Node, vitest 5.0.3): MSB-first encoder, GZIP instead of ZLIB, MSB-first test reader.
 
 **Not covered by this evidence:**
-- A real end-to-end run VeriCred issues → wallet/verifier checks → revoke → verifier refuses. That needs a verifier that reads this profile. See the miTch section below.
+- A real end-to-end run against **miTch**. That needs a miTch reader for this profile (Late-bloomer420/miTch#400). An end-to-end run against an independent library exists: `src/oid4vci/__tests__/sd-jwt-vc-profile.test.ts` issues, verifies VALID, revokes and is rejected, all through `@sd-jwt/sd-jwt-vc` and `@owf/token-status-list` (see [SD_JWT_VC_PROFILE.md](SD_JWT_VC_PROFILE.md)).
 - Verification of the Status List Token's signature and trust chain on the verifier side. That is the verifier's job (ADR-ISSUER-DOES-NOT-VERIFY).
 
 ## Legacy list (StatusList2021)
