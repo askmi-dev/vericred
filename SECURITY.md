@@ -30,6 +30,21 @@ No stable/LTS line exists yet. Security-relevant fixes are released as patch bum
 - PII masking is enabled by default. `PII_ADMIN_MODE` is an explicit override; its use should appear in access logs.
 - All external input is validated with Zod schemas; unvalidated request bodies are rejected fail-closed.
 
+## DEMO_MODE (unbound credentials)
+
+`DEMO_MODE=true` generates synthetic holders and lets `POST /credentials` issue **without a holder proof**. Such a credential has no `cnf` and is bound to no key, so anyone who holds a copy can present it. It is for local demos only.
+
+Guards (#32):
+
+- **Startup:** with `DEMO_MODE=true` and `NODE_ENV=production`, the gateway refuses to start (`src/server.ts`). The Docker image sets `NODE_ENV=production`.
+- **Route:** if `NODE_ENV` becomes `production` at runtime, the anonymous fallback answers `server_error` instead of issuing (`src/oid4vci/issuer.ts`). A request with a valid holder proof is still served.
+- **Every unbound issuance** is logged at error level (`[issuer] DEMO_MODE: issuing an UNBOUND credential …`) and written to the interop log as a `warning` with `details.holderBinding: "none"` and `details.demoFallback: true`. Holder-bound issuances carry `holderBinding: "cnf.jwk"`, `demoFallback: false`.
+
+Limits, stated plainly:
+
+- Only the exact string `NODE_ENV=production` is recognised. A missing, misspelled or other value (`prod`, `staging`) does **not** trigger the guards, and the fallback then issues unbound credentials. Run every deployment that issues real credentials with `NODE_ENV=production` and `DEMO_MODE` unset or `false`.
+- The interop log keeps only the last 100 entries and is a diagnostic aid, not a durable audit record. The provenance record (#26) does not yet record whether a credential was holder-bound.
+
 ## Disclosure policy
 
 - Coordinated disclosure; we ask for up to 90 days before public disclosure of accepted vulnerabilities.

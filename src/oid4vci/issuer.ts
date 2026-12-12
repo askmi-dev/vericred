@@ -166,8 +166,9 @@ export function createCredentialRouter(pseudonymSecret: string): Router {
         return;
       }
     } else if (isDemoMode) {
-      // DEMO_MODE only: anonymous fallback — no holder binding
-      console.warn('[issuer] DEMO_MODE: issuing credential without holder proof (no binding)');
+      // DEMO_MODE only: anonymous fallback — no holder binding. Error level
+      // on every issuance, so it can't hide among routine warnings (#32).
+      console.error('[issuer] DEMO_MODE: issuing an UNBOUND credential (no holder proof-of-possession). Anyone holding it can present it. Never acceptable in production.');
       holders.push({ thumbprint: 'anonymous' });
     } else {
       // Production: holder proof is required — fail closed
@@ -333,11 +334,21 @@ export function createCredentialRouter(pseudonymSecret: string): Router {
     const response: Record<string, unknown> = isBatch
       ? { credentials: issued.map(c => ({ credential: c.credential })) }
       : { credential: issued[0]!.credential, format };
+    // #32: unbound demo issuances are marked, so they can be told apart
+    // from holder-bound ones when the log is reviewed.
+    const demoFallback = !holders[0]?.jwk;
     logInterop({
-      type: 'info',
+      type: demoFallback ? 'warning' : 'info',
       category: 'issuance',
-      message: `Issued ${issued.length}x ${credentialType}`,
-      details: { credentialIds: issued.map(c => c.credentialId), holderEmail },
+      message: demoFallback
+        ? `Issued ${issued.length}x ${credentialType} UNBOUND (DEMO_MODE fallback, no holder proof)`
+        : `Issued ${issued.length}x ${credentialType}`,
+      details: {
+        credentialIds: issued.map(c => c.credentialId),
+        holderEmail,
+        holderBinding: demoFallback ? 'none' : 'cnf.jwk',
+        demoFallback,
+      },
     });
     if (newNonce) {
       response['c_nonce'] = newNonce;
