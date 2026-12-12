@@ -37,10 +37,41 @@ describe('resolveVct', () => {
   });
 });
 
+describe('resolveVct: collision-resistant schemes only', () => {
+  it.each(['Age:v1', 'x:1', 'http://types.example/age', 'mailto:a@b.example'])(
+    'refuses %s as an override (not a collision-resistant name)',
+    (value) => {
+      const config = { ...issuer('https://issuer.example.de'), credential: { vct: { AgeCredential: value } } };
+      expect(() => resolveVct(config, 'AgeCredential')).toThrow(/vct/);
+    },
+  );
+
+  it.each(['urn:eu:example:age:1', 'https://types.example/age', 'did:web:types.example'])(
+    'accepts %s as an override',
+    (value) => {
+      const config = { ...issuer('https://issuer.example.de'), credential: { vct: { AgeCredential: value } } };
+      expect(resolveVct(config, 'AgeCredential')).toBe(value);
+    },
+  );
+});
+
 describe('vctConfigErrors (startup check)', () => {
+  const known = ['A', 'B', 'AgeCredential'];
+
   it('reports every invalid override and accepts valid ones', () => {
-    expect(vctConfigErrors({ credential: { vct: { A: 'urn:x:a', B: 'https://types.example/b' } } })).toEqual([]);
-    expect(vctConfigErrors({ credential: { vct: { A: 'plain', B: '' } } })).toHaveLength(2);
-    expect(vctConfigErrors({ credential: {} })).toEqual([]);
+    expect(vctConfigErrors({ credential: { vct: { A: 'urn:x:a', B: 'https://types.example/b' } } }, known)).toEqual([]);
+    expect(vctConfigErrors({ credential: { vct: { A: 'plain', B: '' } } }, known)).toHaveLength(2);
+    expect(vctConfigErrors({ credential: {} }, known)).toEqual([]);
+  });
+
+  it('reports an override for a template ID that does not exist (typo would be ignored silently)', () => {
+    const errors = vctConfigErrors({ credential: { vct: { Agecredential: 'urn:eu:example:age:1' } } }, known);
+    expect(errors).toHaveLength(1);
+    expect(errors[0]).toMatch(/Agecredential/);
+    expect(errors[0]).toMatch(/AgeCredential/); // lists the known IDs
+  });
+
+  it('reports a non collision-resistant scheme', () => {
+    expect(vctConfigErrors({ credential: { vct: { A: 'Age:v1' } } }, known)).toHaveLength(1);
   });
 });

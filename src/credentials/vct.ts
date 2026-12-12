@@ -23,28 +23,52 @@ type VctConfig = {
   credential: { vct?: Record<string, string> };
 };
 
-function isAbsoluteUri(value: unknown): value is string {
+/**
+ * Collision-resistant forms only (RFC 7515 §2: a name in a namespace the
+ * operator controls): urn:<nid>:<nss>, https://<host>/..., did:<method>:<id>.
+ * Other schemes (http:, mailto:, ad-hoc `Age:v1`) are refused.
+ */
+function isCollisionResistantName(value: unknown): value is string {
   if (typeof value !== 'string' || value.length === 0 || /\s/.test(value)) return false;
+  if (/^urn:[a-z0-9][a-z0-9-]{0,31}:[^:]/i.test(value)) return true;
+  if (/^did:[a-z0-9]+:[^:]/.test(value)) return true;
   try {
-    return new URL(value).protocol.length > 1;
+    const url = new URL(value);
+    return url.protocol === 'https:' && url.hostname.length > 0 && /^https:\/\//i.test(value);
   } catch {
     return false;
   }
 }
 
-/** Startup check: every configured override must be an absolute URI. */
-export function vctConfigErrors(config: Pick<VctConfig, 'credential'>): string[] {
-  return Object.entries(config.credential.vct ?? {})
-    .filter(([, value]) => !isAbsoluteUri(value))
-    .map(([templateId, value]) => `credential.vct.${templateId} must be an absolute URI (e.g. a URN), got ${JSON.stringify(value)}`);
+const OVERRIDE_RULE = 'must be a urn:, https:// or did: name';
+
+/**
+ * Startup check. Reports overrides that are not collision-resistant names and
+ * overrides for template IDs that do not exist: a typo there would otherwise
+ * be ignored silently and the default vct burned in instead.
+ */
+export function vctConfigErrors(
+  config: Pick<VctConfig, 'credential'>,
+  knownTemplateIds: readonly string[],
+): string[] {
+  const errors: string[] = [];
+  for (const [templateId, value] of Object.entries(config.credential.vct ?? {})) {
+    if (!knownTemplateIds.includes(templateId)) {
+      errors.push(`credential.vct.${templateId}: no such template (known: ${knownTemplateIds.join(', ')})`);
+    }
+    if (!isCollisionResistantName(value)) {
+      errors.push(`credential.vct.${templateId} ${OVERRIDE_RULE}, got ${JSON.stringify(value)}`);
+    }
+  }
+  return errors;
 }
 
 /** The `vct` to issue for a template. Throws on an invalid override (fail closed). */
 export function resolveVct(config: VctConfig, templateId: string): string {
   const override = config.credential.vct?.[templateId];
   if (override !== undefined) {
-    if (!isAbsoluteUri(override)) {
-      throw new Error(`credential.vct.${templateId} must be an absolute URI (e.g. a URN)`);
+    if (!isCollisionResistantName(override)) {
+      throw new Error(`credential.vct.${templateId} ${OVERRIDE_RULE}`);
     }
     return override;
   }

@@ -65,8 +65,17 @@ const dataPath = config.dataSource.path ?? './data/holders.json';
     startupOk = false;
   }
 
+  // 2. Check vct overrides for every template, independent of the default
+  // type: an invalid or mistyped one would otherwise be burned into credentials.
+  const vctErrors = vctConfigErrors(config, listTemplates().map(t => t.id));
+  if (vctErrors.length > 0) {
+    console.error('[startup] FATAL: vct configuration errors:');
+    for (const err of vctErrors) console.error('  - ' + err);
+    startupOk = false;
+  }
+
   if (template) {
-    // 2. Check field mappings cover required fields
+    // 2b. Check field mappings cover required fields
     const mappingErrors = template.validateMappings(config.fieldMappings);
     if (mappingErrors.length > 0) {
       console.error('[startup] FATAL: Field mapping errors for ' + config.credential.type + ':');
@@ -74,15 +83,7 @@ const dataPath = config.dataSource.path ?? './data/holders.json';
       startupOk = false;
     }
 
-    // 3. Check vct overrides: an invalid value would otherwise be burned into credentials
-    const vctErrors = vctConfigErrors(config);
-    if (vctErrors.length > 0) {
-      console.error('[startup] FATAL: vct configuration errors:');
-      for (const err of vctErrors) console.error('  - ' + err);
-      startupOk = false;
-    }
-
-    // 4. Check templateOptions (if template supports it)
+    // 3. Check templateOptions (if template supports it)
     if (template.validateOptions) {
       const optErrors = template.validateOptions(config.templateOptions ?? {});
       if (optErrors.length > 0) {

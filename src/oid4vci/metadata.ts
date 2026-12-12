@@ -7,6 +7,9 @@ import { resolveVct } from '../credentials/vct.js';
 /** Copies per batch request unless config.credential.batchSize says otherwise. */
 export const DEFAULT_BATCH_SIZE = 10;
 
+/** vct resolution errors already logged (see the metadata route). */
+const loggedVctErrors = new Set<string>();
+
 // Templates must be registered before metadata is served
 import '../credentials/templates/age.js';
 import '../credentials/templates/employee.js';
@@ -45,7 +48,12 @@ export function createMetadataRouter(): Router {
       try {
         vct = resolveVct(config, t.id);
       } catch (e) {
-        console.error('[metadata]', (e as Error).message);
+        // Logged once per message, not on every wallet fetch of the metadata.
+        const msg = (e as Error).message;
+        if (!loggedVctErrors.has(msg)) {
+          loggedVctErrors.add(msg);
+          console.error('[metadata] template left out:', msg);
+        }
         continue;
       }
       credentialConfigurations[t.id] = {

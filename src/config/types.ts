@@ -30,7 +30,7 @@ export interface VeriCredConfig {
     batchSize?: number;
     /**
      * Optional `vct` per template ID, e.g. { "AgeCredential": "urn:eu:example:age:1" }.
-     * Must be an absolute URI. Default: urn:vericred:<issuer-host>:<templateId>
+     * Must be a urn:, https:// or did: name, keyed by an existing template ID. Default: urn:vericred:<issuer-host>:<templateId>
      * (see src/credentials/vct.ts). Burned into every credential issued.
      */
     vct?: Record<string, string>;

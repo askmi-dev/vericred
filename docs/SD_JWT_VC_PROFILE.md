@@ -43,7 +43,7 @@ Decided 2026-12-12 (owner). Draft-11 requires a Collision-Resistant Name (RFC 75
 | | |
 |---|---|
 | Default | `urn:vericred:<issuer-host>:<templateId>`, e.g. `urn:vericred:issuer.example.de:AgeCredential`. Host lowercased, port percent-encoded (`localhost%3A3000`) as in `did:web`, so it stays one segment. |
-| Override | `credential.vct` in the config, per template ID, e.g. `{ "AgeCredential": "urn:eu:example:age:1" }` for a type an ecosystem defines. Must be an absolute URI. Otherwise startup fails, and issuance (500) and metadata (entry left out) fail closed. |
+| Override | `credential.vct` in the config, per template ID, e.g. `{ "AgeCredential": "urn:eu:example:age:1" }` for a type an ecosystem defines. Must be a collision-resistant name: `urn:<nid>:…`, `https://<host>/…` or `did:<method>:…` (other schemes such as `http:` or an ad-hoc `Age:v1` are refused), and the key must be an existing template ID (a typo would otherwise be ignored and the default burned in). Otherwise startup fails, and issuance (500) and metadata (entry left out) fail closed. |
 | Metadata | Every `credential_configurations_supported` entry carries the same `vct` that is issued. |
 | Separation | The template ID stays the `credential_configuration_id` and the input to the pairwise `sub` pseudonym, so existing pseudonyms do not change. |
 | Code | `src/credentials/vct.ts`, used by `src/oid4vci/issuer.ts`, `src/oid4vci/metadata.ts`, `src/server.ts` (startup check). |
@@ -67,4 +67,4 @@ Tests were run 2026-12-12 on Node 22.23.5 with vitest 5.0.3, based on VeriCred `
 
 The same test pins the URN `vct`, checks that it matches the metadata, and makes the independent verifier enforce it (`expectedVct`). Unit tests for derivation, port encoding, overrides and rejection of invalid overrides: `src/credentials/__tests__/vct.test.ts`.
 
-**Not covered:** wallets other than this library, a run against miTch, and the startup refusal on an invalid override (`vctConfigErrors` is unit-tested; its wiring in `server.ts` is not exercised by a test).
+**Not covered:** wallets other than this library, a run against miTch, and an automated test of the startup refusal: `vctConfigErrors` is unit-tested, and the refusal in `server.ts` was checked by hand on 2026-12-12 (a mistyped template ID plus an `Age:v1` override: both reported, exit 1), not in CI.
