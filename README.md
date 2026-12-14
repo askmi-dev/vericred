@@ -14,7 +14,7 @@
 
 - **Not a blockchain project** — no on-chain identity data, no ledger dependency.
 - **Not an identity provider** — it bridges *your* authoritative data into credential form.
-- **Not certified** — no eIDAS/LoA conformance claims are made. Test coverage exists (151 backend tests incl. auth-bypass regression, EUDI interop suite), but formal review is pending.
+- **Not certified** — no eIDAS/LoA conformance claims are made. Automated regression tests exist; see [GitHub Actions](https://github.com/askmi-dev/vericred/actions) for revision-specific results. These checks do not establish formal review, wallet compatibility or certification.
 
 ## Quickstart
 
@@ -26,7 +26,7 @@ cp .env.example .env          # configure issuer keys, DB connection, base URL
 npm run dev
 ```
 
-Issues test credentials via OID4VCI; verify the flow against your wallet of choice (e.g. the [miTch wallet-pwa](https://github.com/Late-bloomer420/miTch) or any EUDI-compatible wallet).
+Issues test credentials via OID4VCI. Verify each target wallet, format, credential type and trust configuration separately. See the [interop guide](docs/WALLET_INTEROP_GUIDE.md) and [bounded evidence and open checks](product_review.md).
 
 ## Security posture (summary)
 
