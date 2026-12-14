@@ -2,8 +2,9 @@
 
 ## Status
 
-Proposal. Not started. No code in this repo implements any part of this yet
-(`grep -ri consent src/` returns zero matches as of this writing).
+Partially implemented. [#14](https://github.com/askmi-dev/vericred/pull/14) merged an opt-in, per-template pre-issuance consent gate and issuance from the approved claim snapshot. [#15](https://github.com/askmi-dev/vericred/pull/15) enabled it on the built-in MembershipCredential template; it is not enabled by default on AgeCredential or EmployeeCredential. [#16](https://github.com/askmi-dev/vericred/pull/16) hardened snapshot handling and consent rendering.
+
+The narrative below is the original proposal and describes the pre-implementation baseline. It is not a current deployment report, a guarantee of universal issuance consent, or evidence of separate wallet presentation consent.
 
 ## Why this plan exists
 

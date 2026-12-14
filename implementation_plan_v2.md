@@ -2,7 +2,7 @@
 
 ## What we're building
 
-VeriCred is a lightweight, open-source issuer gateway that lets any organization (university, employer, guild) connect their existing database and start issuing W3C Verifiable Credentials into EU wallets — in under 30 minutes. No blockchain. No crypto expertise required. Credentials are miTch-compatible out of the box.
+VeriCred is a lightweight, open-source issuer gateway designed to issue SD-JWT VC credentials from configured data sources, without a blockchain. Setup time has not been established by a benchmark. Wallet interoperability is profile-specific. [miTch #352](https://github.com/Late-bloomer420/miTch/pull/352) and [VeriCred #63](https://github.com/askmi-dev/vericred/pull/63) document a configured, synthetic age-check browser run on paired branches, not out-of-the-box support, official-wallet interoperability, or deployment evidence. See the [interop record](docs/WALLET_INTEROP_LOG.md).
 
 **What VeriCred is NOT:** a presentation layer. That's miTch's job. VeriCred only handles the issuer side.
 
@@ -13,8 +13,8 @@ VeriCred is a lightweight, open-source issuer gateway that lets any organization
 | Decision | Choice | Reason |
 |---|---|---|
 | Blockchain | Dropped | Trust comes from issuer signature, not a chain. Adds complexity, no value for trusted issuers. |
-| Issuance protocol | OID4VCI (draft 13+) | Native EU wallet standard. Works with EUDIW, any compliant wallet. |
-| Credential format | SD-JWT-VC | Standard, selective disclosure, miTch-compatible. |
+| Issuance protocol | OID4VCI (draft 13+) | Protocol choice; verify version, profile and trust configuration with each target wallet. |
+| Credential format | SD-JWT-VC | Selective disclosure; verify the credential type and claim set with each target wallet. |
 | Revocation | IETF Token Status List (was W3C StatusList2021 until 2026-11) | Required for SD-JWT VC by the German EUDI ecosystem's EAA rulebook guidance. Random index per credential so the index can't link batch copies. |
 | Unlinkability | OID4VCI batch issuance, on by default | One copy per verifier; copies share no linkable value. Core product requirement from v1. |
 | DID method | `did:web` | Easy to deploy, no ledger dependency, orgs control their own DID. |
@@ -150,7 +150,7 @@ Goal: any developer can self-host VeriCred in under 10 minutes.
 - [ ] Hosted SaaS deployment: one-click deploy to Vercel/Railway for orgs that don't want Docker
 - [ ] Docs site: getting started, connector guides, credential schema reference, miTch integration guide
 
-**Done when:** a new org can go from zero to issuing real credentials in 30 minutes following the docs.
+**Acceptance goal:** measure how long a new organization takes to complete documented setup and issue a test credential, including trust and configuration prerequisites. No time guarantee.
 
 ---
 

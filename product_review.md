@@ -1,10 +1,12 @@
 # VeriCred: Product Idea Review & Research
 
+> Historical product research. The architecture and roadmap below reflect a prior planning snapshot, not current runtime or an interoperability, compliance, or deployment assessment. For current context, start with the [README](README.md) and [interop record](docs/WALLET_INTEROP_LOG.md).
+
 ## 1. What is VeriCred?
 
 **VeriCred** is a lightweight, open-source **OID4VCI issuer gateway**. Its primary goal is to allow organizations (like universities, employers, and guilds) to issue W3C Verifiable Credentials directly into European Digital Identity (EUDI) wallets, without requiring deep cryptographic or blockchain expertise.
 
-The explicit value proposition is: **Go from existing database to issuing eIDAS 2.0-compliant credentials in under 30 minutes.**
+The product goal is to shorten setup for standards-based credential issuance from existing data sources. This review does not establish a setup time or eIDAS 2.0 conformity.
 
 Importantly, VeriCred is **strictly an issuer**. It is not a presentation layer or a wallet. It pairs with verification/presentation systems (referred to in the docs as "miTch").
 
