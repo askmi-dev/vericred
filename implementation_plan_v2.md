@@ -1,5 +1,7 @@
 # VeriCred — Production Implementation Plan v2
 
+> Historical design and checklist. Unchecked items are not a current backlog and checked items do not certify a deployment. See [current scope, evidence and open gates](product_review.md).
+
 ## What we're building
 
 VeriCred is a lightweight, open-source issuer gateway designed to issue SD-JWT VC credentials from configured data sources, without a blockchain. Setup time has not been established by a benchmark. Wallet interoperability is profile-specific. [miTch #352](https://github.com/Late-bloomer420/miTch/pull/352) and [VeriCred #63](https://github.com/askmi-dev/vericred/pull/63) document a configured, synthetic age-check browser run on paired branches, not out-of-the-box support, official-wallet interoperability, or deployment evidence. See the [interop record](docs/WALLET_INTEROP_LOG.md).
@@ -15,8 +17,8 @@ VeriCred is a lightweight, open-source issuer gateway designed to issue SD-JWT V
 | Blockchain | Dropped | Trust comes from issuer signature, not a chain. Adds complexity, no value for trusted issuers. |
 | Issuance protocol | OID4VCI (draft 13+) | Protocol choice; verify version, profile and trust configuration with each target wallet. |
 | Credential format | SD-JWT-VC | Selective disclosure; verify the credential type and claim set with each target wallet. |
-| Revocation | IETF Token Status List (was W3C StatusList2021 until 2026-11) | Required for SD-JWT VC by the German EUDI ecosystem's EAA rulebook guidance. Random index per credential so the index can't link batch copies. |
-| Unlinkability | OID4VCI batch issuance, on by default | One copy per verifier; copies share no linkable value. Core product requirement from v1. |
+| Revocation | IETF Token Status List (was W3C StatusList2021 until 2026-11) | Current implementation; the status index is only one possible correlation field. Verify the target profile separately. |
+| Unlinkability | OID4VCI batch issuance, on by default | Intended to reduce cross-presentation correlation; not a guarantee of unlinkability in a deployment. |
 | DID method | `did:web` | Easy to deploy, no ledger dependency, orgs control their own DID. |
 | Deployment | Open source + optional SaaS | Self-hostable by default. Hosted option for orgs that don't want to run infra. |
 | Stack | Node.js (TypeScript) | Strong OID4VC ecosystem (walt.id libs, Spruce, MATTR). Easy to deploy. |
@@ -106,7 +108,7 @@ Goal: credentials can be revoked and verifiers can check status.
 - [ ] Admin UI: revocation panel — search issued credentials, revoke with one click
 - [ ] StatusList auto-refresh: re-sign and re-publish the list on any revocation
 
-**Done when:** a revoked credential fails verification in any OID4VP-compliant verifier.
+**Pilot evidence target:** the selected verifier rejects a revoked credential with the agreed profile and trust configuration.
 
 ---
 
