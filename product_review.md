@@ -1,56 +1,17 @@
-# VeriCred: Product Idea Review & Research
+# VeriCred product review: verified scope and open work
 
-## 1. What is VeriCred?
+**Evidence reconciliation, 14 December 2026.** This is an issuer-side development and evaluation gateway. It is not a wallet or a verifier product, is not certified, and is not ready for high-assurance issuance. The previous “under 30 minutes” setup expectation is a hypothesis, not a measured result. No issuer, buyer, or deployment claim follows from CI or a synthetic test.
 
-**VeriCred** is a lightweight, open-source **OID4VCI issuer gateway**. Its primary goal is to allow organizations (like universities, employers, and guilds) to issue W3C Verifiable Credentials directly into European Digital Identity (EUDI) wallets, without requiring deep cryptographic or blockchain expertise.
+| Topic | What the evidence supports | What is still open |
+| --- | --- | --- |
+| Issuance and revocation | OID4VCI / SD-JWT VC, did:web, IETF Token Status List and batch issuance are described in [README](README.md) and [#57](https://github.com/askmi-dev/vericred/issues/57). The older StatusList2021 references in historical planning material are not the current protocol baseline. | Validate the actual format, VCT, claims, trust inputs and status handling for the selected pilot; batch support alone is not evidence of unlinkability across operators. |
+| Issuer role | The [issuer-only ADR](docs/ADR-ISSUER-DOES-NOT-VERIFY.md) disables the legacy verifier by default. | [#46](https://github.com/askmi-dev/vericred/issues/46)–[#48](https://github.com/askmi-dev/vericred/issues/48) remain open; the default-off setting is a mitigation, not a fix or deployment attestation. Keep the route disabled. Review [retention #54](https://github.com/askmi-dev/vericred/issues/54) separately, including old session data and backups. |
+| Security and privacy | [#49](https://github.com/askmi-dev/vericred/issues/49) is closed after the completed [#87](https://github.com/askmi-dev/vericred/pull/87) Admin Console hardening. The issue records limits to that scope. | Admin secret handling [#50](https://github.com/askmi-dev/vericred/issues/50) and holder/interop-log data [#51](https://github.com/askmi-dev/vericred/issues/51) remain open. Inspect the interop log, revocation mappings and retention separately; a row cap is not a deletion period. Keys are software-held; see [SECURITY.md](SECURITY.md) for the HSM/KMS boundary. |
+| Consent and availability | [Merged template-consent changes](docs/CONSENT_FLOW_PLAN.md) cover opt-in templates and the approved output snapshot, not universal consent. File-backed persistence and issuance provenance landed in [#40](https://github.com/askmi-dev/vericred/pull/40). | Staging restart evidence [#31](https://github.com/askmi-dev/vericred/issues/31) and provenance gaps [#26](https://github.com/askmi-dev/vericred/issues/26) remain open. A configured source classification is not a per-issuance verification result. |
+| Wallet interop | A bounded, synthetic branch-pair browser rehearsal covered adult, minor and abort on [VeriCred #63](https://github.com/askmi-dev/vericred/pull/63) and [miTch #352](https://github.com/Late-bloomer420/miTch/pull/352). This is separate from the public AskMI demo issuer. | Both pilot PRs are draft and conflicted at the checked revisions. No current paired-head, hosted pilot, real-device or general EUDI-wallet compatibility claim. |
 
-The explicit value proposition is: **Go from existing database to issuing eIDAS 2.0-compliant credentials in under 30 minutes.**
+## Next evidence gate
 
-Importantly, VeriCred is **strictly an issuer**. It is not a presentation layer or a wallet. It pairs with verification/presentation systems (referred to in the docs as "miTch").
+Reconcile the existing pilot branches with their bases, pin both tested SHAs, and repeat **VeriCred → Wallet → external verifier** in isolated HTTPS with synthetic data. Record issuance, trust and profile matching, active and revoked/unverifiable outcomes, adult/minor decisions, and zero presentations after abort. Verify the physical QR handoff before claiming a device test. Before real people, settle minimally required identifiers, access and retention in each store and document a named issuer, source, verifier and operating responsibilities. This is not a request to enable the legacy VeriCred verifier, expand the product, or certify the stack.
 
-## 2. Core Architectural Decisions
-
-VeriCred abandons complex web3 paradigms in favor of standardized, web-native cryptography:
-
-*   **No Blockchain:** Trust is derived purely from the issuer's signature (PKI), not a distributed ledger. This removes unnecessary complexity and aligns with eIDAS 2.0 institutional models.
-*   **Protocol:** **OID4VCI (draft 13+)**. This is the native standard for EUDI wallets, ensuring high interoperability.
-*   **Credential Format:** **SD-JWT-VC** (Selective Disclosure JWT Verifiable Credentials). This allows users to selectively disclose parts of their credential (e.g., proving they are over 18 without revealing their exact birthdate or name) and is highly compatible with presentation systems like miTch.
-*   **DID Method:** **`did:web`**. Organizations host their Decentralized Identifier on their own domain (`/.well-known/did.json`), making it easy to deploy and retaining full control without ledger dependencies.
-*   **Revocation:** **W3C StatusList2021**. A simple, signed JSON bitstring that doesn't require complex infrastructure, allowing verifiers to easily check if a credential is still valid.
-*   **Deployment:** Designed to be self-hostable (Docker, Railway) or offered as a SaaS, prioritizing ease of deployment.
-*   **Tech Stack:** Node.js, TypeScript, Express, leveraging established crypto libraries (`jose`, `@noble/curves`), with a frontend Admin UI built in Astro.
-
-## 3. Key Components & Features
-
-*   **Core Engine:** Handles the heavy lifting of SD-JWT-VC generation, key management (P-256 ECDSA), and `did:web` publishing.
-*   **Dynamic Data Connectors:** A crucial feature that allows VeriCred to sit on top of existing infrastructure. It supports (or plans to support) connecting to PostgreSQL, MySQL, REST APIs, CSV uploads, or manual entry.
-*   **Schema Mapping:** An Admin UI feature that lets non-technical users map their existing database columns (e.g., `student_id`, `graduation_date`) to standard credential claims using a drag-and-drop interface.
-*   **Admin UI & OID4VCI Offer Flow:** A secure `/console` dashboard for onboarding, managing keys, revoking credentials, and generating OID4VCI offer QR codes/deep links for holders.
-*   **Developer Playground:** Includes tools like a "Credential Packstation" and "Presentation Sandbox" to simulate issuance, selective disclosure, and verification flows directly in the browser.
-
-## 4. Security & Privacy Model
-
-Security and privacy are treated as first-class citizens:
-
-*   **Strict Route Guarding:** Admin endpoints and static files are strictly protected by session cookies (`requireAdmin` middleware).
-*   **Session-Bound CSRF:** Uses strict session-bound CSRF tokens for all mutating admin API calls to prevent cross-site request forgery.
-*   **Default PII Masking:** Admin JSON APIs mask Personally Identifiable Information (emails, names) by default unless explicitly overridden (`PII_ADMIN_MODE`), preventing accidental data leaks.
-*   **Pairwise Pseudonyms:** Uses HMAC-SHA256 scoped DIDs for holders to prevent tracking across different verifiers.
-*   **Key Rotation:** Built-in atomic key rotation for issuer keys, maintaining a history in `did:web` for backward compatibility.
-
-## 5. Current Progress & Roadmap (Based on `task.md`)
-
-The project is currently executing "Phase 2" to "Phase 5" sprints, moving from a prototype to a production-hardened system:
-
-*   **Phase 1 (MVP/Security):** Completed. Focused on securing the admin console, establishing the CSRF handshake, PII masking, and expanding the Offer API contract.
-*   **Phase 2 (EUDI Interop & Connectors):** Completed/In Progress. Implementing CSV/Manual connectors and an EUDI-Wallet interoperability test suite.
-*   **Phase 3 (Revocation):** Completed/In Progress. Implementing StatusList2021 cryptography and revocation workflows in the Admin UI.
-*   **Phase 4 (Admin UX & Hardening):** Completed/In Progress. Dynamic schema introspection, setup wizards, key rotation UI, and Docker/SaaS portability.
-*   **Phase 5 (Aesthetics & Sandbox):** Completed. "Warm-light" UI redesign and the interactive developer playground.
-
-**Future Challenges (eIDAS 2.0 Path):**
-The documentation explicitly identifies gaps for full production/eIDAS 2.0 compliance, including the eventual need for Post-Quantum Cryptography (PQK), Hardware-Level Assurance (HSMs) for LoA High, StatusList sharding for scale, and dynamic EUTL (European Union Trusted Lists) parsing.
-
-## 6. Summary
-
-VeriCred is a highly pragmatic, well-architected solution aimed at bridging the gap between legacy institutional databases and modern, privacy-preserving digital identity wallets. By eschewing blockchain for standard web PKI and focusing heavily on developer experience and zero-config onboarding, it positions itself as an essential utility for organizations adopting EUDI wallet standards.
+For current status follow [README](README.md), [SECURITY.md](SECURITY.md), the [interop guide](docs/WALLET_INTEROP_GUIDE.md) and the linked issues. [The v2 plan](implementation_plan_v2.md), [task checklist](task.md) and [archived walkthrough](walkthrough.md) are historical inputs, not evidence that a gate passed.
