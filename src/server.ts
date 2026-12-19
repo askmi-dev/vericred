@@ -4,6 +4,7 @@ import path from 'path';
 import { isPathWithinRoot } from './util/path-containment.js';
 import { loadConfig } from './config/loader.js';
 import { noteMetadataRequest, observedOrigin, getIssuerUrlStatus, startupIssuerUrlWarning } from './config/issuer-url-check.js';
+import { checkStatusListStore, StatusListUnavailableError } from './revocation/statuslist.js';
 import { loadSecrets } from './config/secrets.js';
 import { getKeyProvider } from './keys/provider.js';
 import { createDidRouter } from './did/publisher.js';
@@ -107,6 +108,19 @@ const dataPath = config.dataSource.path ?? './data/holders.json';
   } else if (!startupOk && isUnconfigured) {
     console.warn('[startup] WARNING: Gateway is unconfigured. Redirecting to setup wizard.');
   }
+}
+
+// --- Startup: revocation store integrity (#44) ---
+// Independent of configuration state: a lost, corrupt or foreign revocation
+// store must never be replaced by a fresh list that reads every credential
+// as valid. Refuse to start; the files stay untouched for restore.
+try {
+  checkStatusListStore();
+} catch (e) {
+  if (!(e instanceof StatusListUnavailableError)) throw e;
+  console.error('[startup] FATAL: ' + e.message);
+  console.error('[startup] Revocation store is not trustworthy. Refusing to start.');
+  process.exit(1);
 }
 
 // Startup

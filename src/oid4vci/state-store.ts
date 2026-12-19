@@ -32,8 +32,8 @@
  * stricter needs can implement the interface against Redis/pg (see
  * issue #31) via `createOfferStore` selection.
  */
-import { existsSync, readFileSync, writeFileSync, mkdirSync, renameSync, unlinkSync, openSync, closeSync, fsyncSync, constants as fsConstants } from 'fs';
-import { randomUUID } from 'crypto';
+import { writeFileDurable } from '../storage/durable-write.js';
+import { existsSync, readFileSync, mkdirSync, openSync, closeSync, constants as fsConstants } from 'fs';
 
 type FlockSync = (fd: number, flags: 'exnb') => void;
 
@@ -269,25 +269,9 @@ export class FileOfferStore extends InMemoryOfferStore {
       throw new StorePersistenceError('Offer store is closed; refusing an unlocked write.');
     }
     const snapshot = this.snapshot();
-    const tmp = `${this.path}.tmp.${randomUUID()}`;
     try {
-      const dir = this.path.slice(0, this.path.lastIndexOf('/'));
-      if (!existsSync(dir)) mkdirSync(dir, { recursive: true });
-      const fd = openSync(tmp, 'wx', 0o600);
-      try {
-        writeFileSync(fd, JSON.stringify(snapshot));
-        fsyncSync(fd);
-      } finally { closeSync(fd); }
-      renameSync(tmp, this.path);
-      // POSIX: fsync the directory so the rename itself is durable. Windows
-      // cannot fsync a directory handle (EPERM); there the file data was
-      // already flushed above and the rename replaces the file atomically.
-      if (process.platform !== 'win32') {
-        const dirFd = openSync(dir, 'r');
-        try { fsyncSync(dirFd); } finally { closeSync(dirFd); }
-      }
+      writeFileDurable(this.path, JSON.stringify(snapshot));
     } catch (err) {
-      try { unlinkSync(tmp); } catch { /* nothing to clean up */ }
       throw new StorePersistenceError('offer-state persistence failed', err);
     }
   }
