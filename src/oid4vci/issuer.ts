@@ -5,7 +5,7 @@ import { getKeyProvider } from '../keys/provider.js';
 import { getIssuerSigningIdentity } from '../keys/x5c.js';
 import { loadConfig } from '../config/loader.js';
 import { lookupAccessToken, rotateNonce } from './token.js';
-import { assignStatusIndex } from '../revocation/statuslist.js';
+import { assignStatusIndex, StatusListUnavailableError } from '../revocation/statuslist.js';
 import { getTemplate, CredentialTemplate } from '../credentials/registry.js';
 import { buildSdJwtPayload, combineSdJwt } from '../sdjwt/disclosures.js';
 import { verifyHolderProofJwt, ProofVerificationError } from './proof.js';
@@ -265,7 +265,19 @@ export function createCredentialRouter(pseudonymSecret: string): Router {
       const { sdHashes, disclosures } = buildSdJwtPayload(claims);
 
       const credentialId = 'urn:uuid:' + randomUUID();
-      const { listId, statusIndex } = assignStatusIndex(credentialId, holderEmail, batchId);
+      // Express 4 doesn't catch async throws: an untrustworthy revocation
+      // store (#44) must end issuance explicitly. A credential without a
+      // durably recorded status entry could never be revoked.
+      let listId: string;
+      let statusIndex: number;
+      try {
+        ({ listId, statusIndex } = assignStatusIndex(credentialId, holderEmail, batchId));
+      } catch (e) {
+        if (!(e instanceof StatusListUnavailableError)) throw e;
+        console.error('[issuer]', e.message);
+        res.status(503).json({ error: 'server_error', error_description: 'revocation store unavailable' });
+        return;
+      }
 
       // Pairwise pseudonym from this copy's key — differs per copy.
       const pseudonym = pairwisePseudonym(pseudonymSecret, holder.thumbprint, config.issuer.did, credentialType);

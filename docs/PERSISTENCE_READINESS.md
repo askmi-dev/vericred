@@ -34,6 +34,57 @@ alone do not establish deployed persistence.
   `NODE_ENV=production`, `DEMO_MODE=false`, `OFFER_STORE=file`, and a stable
   `PROVENANCE_HASH_KEY` in staging and production.
 
+## Revocation store (#44)
+
+`DATA_DIR/statuslist.json` holds the list ID, every issued credential's
+status index and its revocation state. Losing it silently would make every
+revoked credential read as valid again, so the store is handled fail-closed:
+
+- **Writes** use the same crash-safe helper as the offer store
+  (`src/storage/durable-write.ts`: temp file, fsync, rename, directory
+  fsync). A revocation or a new status index is reported only after that
+  write succeeded; a failed write throws and nothing changes on disk.
+- **Marker:** `DATA_DIR/statuslist.marker.json` records the list ID at first
+  boot. If `statuslist.json` is missing while the marker exists, the store
+  counts as lost, not as a first boot.
+- **Untrusted states** (`lost`, `corrupt`, `mismatch` with the marker,
+  `unclassified` legacy format): the server refuses to start; if it happens
+  at runtime, `/status/:listId`, the admin revocation and credential-list
+  endpoints and `/credentials` answer 503. Files are left exactly as found.
+- **Limit:** the marker sits in the same directory. Losing the whole
+  `DATA_DIR` looks like a first boot and cannot be detected locally. Back up
+  `DATA_DIR` (at least `statuslist.json` and the marker) and restore it as a
+  whole.
+
+### Restore procedure
+
+1. Stop the gateway. Keep the current files for diagnosis (copy them aside;
+   do not delete the marker).
+2. Copy the most recent backup of `statuslist.json` from **this**
+   installation into `DATA_DIR`. A backup from another installation is
+   refused (`mismatch`), because its list ID differs from the marker.
+3. Start the gateway. The startup check loads the store; list ID, status
+   indices and revocations are exactly those of the backup. Revocations made
+   after the backup are missing and must be repeated from the admin audit
+   trail.
+4. Only if no backup exists and starting a new list is a deliberate
+   decision: remove the marker. The next start creates a new list ID.
+   Credentials issued before then point at the old list URL, which now
+   answers 404; verifiers treat that as unverifiable. Record this decision.
+
+`src/revocation/__tests__/statuslist-durability.test.ts` covers the restore
+path, a process killed mid-write (`SIGKILL` during a write loop), a failed
+rename and every untrusted state.
+
+### Writer boundary
+
+The revocation store has no lock of its own. It is protected by the
+offer-store writer lock (`offer-state.lock`) when `OFFER_STORE=file` and both
+share `DATA_DIR` (always the case when `DATA_DIR` is set, as in the
+container). With `OFFER_STORE=memory` or `DEMO_MODE=true` there is no writer
+lock, and a second process on the same `DATA_DIR` could overwrite the
+revocation store. Those modes are not supported for production.
+
 ## Repeatable gates
 
 After installing dependencies and building the frontend:
