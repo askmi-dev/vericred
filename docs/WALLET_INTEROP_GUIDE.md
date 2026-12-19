@@ -1,8 +1,9 @@
 # Wallet Interoperability Guide
 
-VeriCred is designed to be fully compliant with the **OpenID for Verifiable Credential Issuance (OID4VCI)** specification (draft-13+) and the **SD-JWT-VC** format (draft-ietf-oauth-sd-jwt-vc).
-
-This guide helps you connect real-world mobile wallets to your VeriCred instance.
+VeriCred implements an issuer-side OID4VCI and SD-JWT VC profile. This is
+implementation documentation, not a conformance claim or a list of supported
+production wallets. Run the evidence matrix below with synthetic data before
+making any wallet-specific claim.
 
 ## 1. Supported Formats & Protocols
 
@@ -10,20 +11,27 @@ This guide helps you connect real-world mobile wallets to your VeriCred instance
 |-----------|----------|------|
 | **Issuance Protocol** | OID4VCI (draft-13+ / 1.0 batch) | Supports Pre-Authorized Code Flow. |
 | **Credential Format** | `dc+sd-jwt` | Modern SD-JWT-VC (Digital Credentials); JWT header `typ` matches. Holder key embedded as `cnf.jwk`. Wire profile: [SD_JWT_VC_PROFILE.md](SD_JWT_VC_PROFILE.md). |
-| **Batch Issuance** | OID4VCI 1.0 `proofs.jwt` | Up to `batch_credential_issuance.batch_size` copies, one per holder key, for unlinkable presentations. |
+| **Batch Issuance** | OID4VCI 1.0 `proofs.jwt` | Up to `batch_credential_issuance.batch_size` copies, each for a separate holder key; does not by itself establish unlinkability. |
 | **Revocation** | IETF Token Status List | `status.status_list` reference; list served as `application/statuslist+jwt`. Byte-level contract: [STATUS_LIST_PROFILE.md](STATUS_LIST_PROFILE.md). |
 | **Issuer Trust** | `did:web`, or X.509 `x5c` (HAIP 1.0) | `x5c` when `issuer.certificateChain` is set; see below. |
-| **Key Binding** | JWK Thumbprint | Proof-of-possession via KB-JWT. |
+| **Key Binding** | Public JWK and holder proof | Credentials carry `cnf.jwk`; a consumer checks possession via KB-JWT. Older `cnf.jkt` credentials need a separate compatibility decision. |
 | **Crypto** | ECDSA P-256 (ES256) | NIST P-256 curve support. |
 
-## 2. Tested Wallets
+## 2. Wallet evidence and candidates
 
-| Wallet App | Platform | Compatibility | Note |
-|------------|----------|---------------|------|
-| **EUDI Wallet (Ref App)** | iOS / Android | ✅ Full | Best for testing EU-wide interoperability. |
-| **Lissi Wallet** | iOS / Android | ✅ Full | Robust OID4VCI support. |
-| **Sphereon Wallet** | iOS / Android | ✅ Full | Excellent debugging tools for OID4VCI. |
-| **walt.id Wallet** | Web / Mobile | ⚠️ Partial | Ensure `dc+sd-jwt` is enabled in settings. |
+| Wallet | Evidence at the checked revision |
+|---|---|
+| EUDI Wallet (Reference App) | No external-wallet issuance transcript verified. |
+| Lissi | No external-wallet issuance transcript verified. |
+| Sphereon | No external-wallet issuance transcript verified. |
+| walt.id | No external-wallet issuance transcript verified. |
+
+Earlier “Full” and “Partial” labels were not backed by a run with wallet version,
+issuer commit, date and environment. Record these fields plus trust setup,
+credential profile, outcome, and sanitized failures for each test. The loopback
+[paired status comparison](qa/PAIRED_MITCH_STATUS_2026-12-19.md) is not a wallet
+test: the OpenWallet Foundation reference library checked the new profile and
+revocation, whereas the pinned miTch status resolver did not read VeriCred's list.
 
 ## 3. How to Issue to a Real Wallet
 
@@ -34,7 +42,7 @@ This guide helps you connect real-world mobile wallets to your VeriCred instance
     *   Select a **Credential Profile** (e.g., `EmployeeCredential`).
     *   Click the **QR Code box**.
 4.  **Scan with Wallet**: Open your mobile wallet app and scan the generated QR code.
-5.  **Complete Flow**: The wallet will request the credential using the Pre-Authorized code. Since VeriCred currently defaults to `user_pin_required: false`, the issuance should happen instantly.
+5.  **Complete Flow**: The wallet will request the credential using the Pre-Authorized code. Record whether issuance succeeds with the Wallet's exact version and configuration.
 
 ## 4. X.509 Certificate Chain (`x5c`)
 
@@ -76,7 +84,7 @@ For registrar certificates, use a **persistent** sandbox hostname, not a tempora
 
 ### "Invalid Format" or "Unsupported Type"
 Some older wallets expect `vc+sd-jwt` instead of the modern `dc+sd-jwt`.
-*   **Fix**: Update `vericred.config.json` setting `"credential": { "format": "vc+sd-jwt" }` and restart the server.
+*   **Next check:** Confirm the wallet and issuer agree on format and `vct`; the current issuer profile uses `dc+sd-jwt`. Do not assume a configuration-only migration for old credentials.
 
 ### "Unable to resolve DID"
 Real wallets need to resolve your `did:web` identifier to verify your signature.
@@ -92,4 +100,4 @@ The wallet sends a proof-of-possession JWT. If it fails:
 
 *   **OID4VCI Trace**: Check the server console logs for `[proof]` and `[issuer]` messages.
 *   **SD-JWT Tool**: Use [sd-jwt.js](https://sd-jwt.js.org/) to deconstruct and verify the tokens issued by VeriCred.
-*   **JWT.io**: Use [jwt.io](https://jwt.io) to check the headers and payload of the issued SD-JWT (note: it won't handle the disclosures automatically).
+*   Inspect real credentials only with trusted local tooling; never paste credentials, disclosures, keys or tokens into public debugging sites.
