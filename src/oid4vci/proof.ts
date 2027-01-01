@@ -15,14 +15,14 @@
  *   5. Signature valid against that key, aud matches the issuer URL (jose,
  *      pinned to PROOF_SIGNING_ALGS)
  *   6. iat within [now - MAX_PROOF_AGE_SECONDS, now + MAX_PROOF_CLOCK_SKEW_SECONDS]
- *   7. nonce matches the c_nonce issued with the access token
+ *   7. nonce matches the expected c_nonce (Nonce Endpoint, or token response)
  *   8. JWK thumbprint is computed (RFC 7638) → used as pairwise pseudonym input
  *
  * Every rejection is a ProofVerificationError with an OID4VCI error code
  * (invalid_proof / invalid_nonce) and a stage: 'policy' or 'signature'.
  */
 
-import { jwtVerify, importJWK, calculateJwkThumbprint } from 'jose';
+import { jwtVerify, importJWK, calculateJwkThumbprint, decodeJwt } from 'jose';
 import type { JWK } from 'jose';
 
 const MAX_PROOF_AGE_SECONDS = 300; // 5 minutes
@@ -84,6 +84,19 @@ export class ProofVerificationError extends Error {
   ) {
     super(message);
     this.name = 'ProofVerificationError';
+  }
+}
+
+/**
+ * The nonce a proof claims to answer, unverified. Only for choosing which
+ * issued nonce to check against; verifyHolderProofJwt still verifies it.
+ */
+export function peekProofNonce(proofJwt: string): string | undefined {
+  try {
+    const nonce = (decodeJwt(proofJwt) as Record<string, unknown>)['nonce'];
+    return typeof nonce === 'string' ? nonce : undefined;
+  } catch {
+    return undefined;
   }
 }
 

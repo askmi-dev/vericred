@@ -9,6 +9,7 @@ import { getKeyProvider } from './keys/provider.js';
 import { createDidRouter } from './did/publisher.js';
 import { createMetadataRouter } from './oid4vci/metadata.js';
 import { createTokenRouter } from './oid4vci/token.js';
+import { createNonceRouter } from './oid4vci/nonce.js';
 import { createCredentialRouter } from './oid4vci/issuer.js';
 import { createOfferRouter } from './oid4vci/offer.js';
 import { createAdminRouter } from './admin/router.js';
@@ -142,6 +143,7 @@ app.get('/.well-known/openid-credential-issuer', (req, _res, next) => {
 });
 app.use(createMetadataRouter());
 app.use(createTokenRouter());
+app.use(createNonceRouter());
 // Bearer-token authenticated (lookupAccessToken), but still unauthenticated
 // at the network level -- rate-limit to bound brute-forcing access tokens
 // and repeated proof-verification attempts.

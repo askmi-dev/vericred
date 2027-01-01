@@ -10,7 +10,7 @@ These errors occur when the wallet's proof-of-possession JWT (sent to the `/cred
 |---------|-----------------|-----|
 | `Proof JWT typ must be "openid4vci-proof+jwt", got "..."` | Wallet is using an older or incorrect `typ` header value. | Ensure the wallet is OID4VCI draft-13 compliant. |
 | `Proof JWT verification failed: ...` | Cryptographic signature validation failed. | Check if the wallet used a different key than the one in the `jwk` header. |
-| `Proof JWT nonce does not match c_nonce` | Replay protection triggered or wallet used an expired nonce. | The wallet must use the `c_nonce` received from the `/token` response. |
+| `Proof JWT nonce does not match c_nonce` | Replay protection triggered or wallet used an expired nonce. | The wallet must use a fresh `c_nonce` from `/nonce`, or the one from the `/token` response. |
 
 ## Category: `token` (Access Token Request)
 
