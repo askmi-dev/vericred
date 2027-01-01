@@ -78,12 +78,22 @@ rename and every untrusted state.
 
 ### Writer boundary
 
-The revocation store has no lock of its own. It is protected by the
-offer-store writer lock (`offer-state.lock`) when `OFFER_STORE=file` and both
-share `DATA_DIR` (always the case when `DATA_DIR` is set, as in the
-container). With `OFFER_STORE=memory` or `DEMO_MODE=true` there is no writer
-lock, and a second process on the same `DATA_DIR` could overwrite the
-revocation store. Those modes are not supported for production.
+The server takes an exclusive OS lock on `DATA_DIR/statuslist.lock` before it
+reads or creates the store, and holds it until the process ends. A second
+gateway process on the same `DATA_DIR` refuses to start (exit 1). Every change
+rewrites the whole file, so without this lock a second process could silently
+undo a confirmed revocation.
+
+The lock is independent of the offer-store lock (`offer-state.lock`). It also
+applies with `OFFER_STORE=memory` and `DEMO_MODE=true`, which have no
+offer-store lock, and when `DATA_DIR` is set only in `.env`, where the offer
+store uses the working directory instead. The limits above apply here too:
+local filesystem only, no mixing with versions that do not take this lock, and
+never delete the lock file while a gateway runs. `OFFER_STORE=memory` remains
+unsupported for production because pending offers do not survive a restart.
+
+`src/revocation/__tests__/statuslist-writer-lock.test.ts` starts competing
+server processes for each of these cases.
 
 ## Repeatable gates
 

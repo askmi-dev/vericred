@@ -216,6 +216,17 @@ try {
   }
   console.log('PASS: simultaneous writers excluded in three rounds, lock recovered after forced termination');
 
+  // Without the offer-store lock the revocation store still has its own (#44).
+  const holder = launch(await freePort(), { OFFER_STORE: 'memory' });
+  await ready(holder);
+  const intruder = launch(await freePort(), { OFFER_STORE: 'memory' });
+  const refusedWriter = await Promise.race([intruder.result, delay(15000).then(() => { throw new Error('Second writer did not stop'); })]);
+  assert.equal(refusedWriter.code, 1);
+  assert.match(intruder.logs, /exclusive revocation-store writer lock/);
+  await stop(holder);
+  await stop(intruder);
+  console.log('PASS: second process with OFFER_STORE=memory refused by the revocation-store lock');
+
   for (let attempt = 0; attempt < 3; attempt++) {
     const badPort = await freePort();
     const bad = launch(badPort, { DEMO_MODE: 'true' });

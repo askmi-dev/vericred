@@ -19,6 +19,7 @@
  */
 import { readFileSync, existsSync, mkdirSync } from 'fs';
 import { writeFileDurable } from '../storage/durable-write.js';
+import { acquireWriterLock } from '../storage/writer-lock.js';
 import { randomInt, randomUUID } from 'crypto';
 import { deflateSync } from 'zlib';
 import { getKeyProvider } from '../keys/provider.js';
@@ -31,6 +32,7 @@ function getPaths() {
     dataDir,
     statusPath: `${dataDir}/statuslist.json`,
     markerPath: `${dataDir}/statuslist.marker.json`,
+    lockPath: `${dataDir}/statuslist.lock`,
   };
 }
 
@@ -44,11 +46,12 @@ function getPaths() {
  * - lost: the marker says a list was created here, but statuslist.json is gone
  * - mismatch: statuslist.json belongs to a different list than the marker
  * - unclassified: legacy store whose revocation format must be set by an operator
+ * - locked: another process owns the store, or locking is unavailable
  * - persist_failed: a change could not be written durably and did not happen
  */
 export class StatusListUnavailableError extends Error {
   constructor(
-    readonly reason: 'corrupt' | 'lost' | 'mismatch' | 'unclassified' | 'persist_failed',
+    readonly reason: 'corrupt' | 'lost' | 'mismatch' | 'unclassified' | 'locked' | 'persist_failed',
     message: string,
     options?: { cause?: unknown },
   ) {
@@ -235,6 +238,29 @@ function migrateLegacyStore(store: StatusListStore): void {
 
 function saveStore(store: StatusListStore): void {
   persist(getPaths().statusPath, JSON.stringify(store, null, 2));
+}
+
+let writerLockFd: number | undefined;
+
+/**
+ * Take the store's own writer lock for the life of this process. Every change
+ * is a read-modify-write of the whole file, so a second process could silently
+ * undo a confirmed revocation. Independent of the offer store: its lock is
+ * absent with OFFER_STORE=memory or DEMO_MODE, and sits in another directory
+ * when DATA_DIR comes only from .env. The server calls this before it touches
+ * the store. Throws StatusListUnavailableError.
+ */
+export function lockStatusListStore(): void {
+  if (writerLockFd !== undefined) return;
+  const { dataDir, lockPath } = getPaths();
+  try {
+    if (!existsSync(dataDir)) mkdirSync(dataDir, { recursive: true });
+    writerLockFd = acquireWriterLock(lockPath);
+  } catch (err) {
+    throw new StatusListUnavailableError('locked',
+      `Cannot acquire exclusive revocation-store writer lock at ${lockPath} (${(err as Error).message}). `
+      + 'Is another gateway process using this DATA_DIR? Only one is supported.', { cause: err });
+  }
 }
 
 /**

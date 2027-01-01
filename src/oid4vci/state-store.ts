@@ -33,29 +33,8 @@
  * issue #31) via `createOfferStore` selection.
  */
 import { writeFileDurable } from '../storage/durable-write.js';
-import { existsSync, readFileSync, mkdirSync, openSync, closeSync, constants as fsConstants } from 'fs';
-
-type FlockSync = (fd: number, flags: 'exnb') => void;
-
-/**
- * fs-ext is a native optional dependency, needed only where flock exists
- * (not on Windows). ESM dynamic import, resolved once at module load; on
- * Linux/macOS a missing or broken module is kept as the error and makes
- * acquireLock fail closed instead of running without a writer lock.
- */
-const fsExt: { flockSync: FlockSync } | { error: unknown } | null =
-  process.platform === 'win32'
-    ? null
-    : await import('fs-ext').then(
-        (m: { flockSync?: FlockSync; default?: { flockSync?: FlockSync } }) => {
-          const flockSync = m.flockSync ?? m.default?.flockSync;
-          return flockSync ? { flockSync } : { error: new Error('fs-ext does not export flockSync') };
-        },
-        (error: unknown) => ({ error }),
-      );
-
-/** libuv's UV_FS_O_EXLOCK on Windows (uv/win.h): open with share mode 0. */
-const UV_FS_O_EXLOCK_WIN = 0x10000000;
+import { acquireWriterLock } from '../storage/writer-lock.js';
+import { existsSync, readFileSync, mkdirSync, closeSync } from 'fs';
 
 export interface PreAuthCodeEntry {
   holderData: Record<string, unknown>;
@@ -180,34 +159,11 @@ export class FileOfferStore extends InMemoryOfferStore {
 
   /** Exclusive single-writer lock; fails fast on a live second instance. */
   private acquireLock(): void {
-    const refuse = (err: unknown) => new StorePersistenceError(
-      `Cannot acquire exclusive offer-store writer lock at ${this.lockPath}; refusing to start.`, err);
-
-    if (process.platform === 'win32') {
-      // flock is not available on Windows (fs-ext returns EINVAL). Opening
-      // with libuv's UV_FS_O_EXLOCK uses share mode 0: any second open of
-      // the lock file fails (EBUSY) until this handle closes. The OS drops
-      // the handle on process death, so no stale-lock reclaim is needed.
-      // Node does not export the constant; libuv defines it in uv/win.h.
-      const exlock = (fsConstants as Record<string, number | undefined>)['UV_FS_O_EXLOCK'] ?? UV_FS_O_EXLOCK_WIN;
-      try {
-        this.lockFd = openSync(this.lockPath, fsConstants.O_RDWR | fsConstants.O_CREAT | exlock, 0o600);
-      } catch (err) {
-        throw refuse(err);
-      }
-      return;
-    }
-
-    // fs-ext missing or broken on Linux/macOS: fail closed.
-    if (!fsExt || 'error' in fsExt) throw refuse(fsExt ? fsExt.error : new Error('fs-ext unavailable'));
-    const { flockSync } = fsExt;
-    const fd = openSync(this.lockPath, 'a', 0o600);
     try {
-      flockSync(fd, 'exnb');
-      this.lockFd = fd;
+      this.lockFd = acquireWriterLock(this.lockPath);
     } catch (err) {
-      closeSync(fd);
-      throw refuse(err);
+      throw new StorePersistenceError(
+        `Cannot acquire exclusive offer-store writer lock at ${this.lockPath}; refusing to start.`, err);
     }
   }
 
