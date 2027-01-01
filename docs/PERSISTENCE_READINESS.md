@@ -71,9 +71,20 @@ revoked credential read as valid again, so the store is handled fail-closed:
    installation into `DATA_DIR`. A backup from another installation is
    refused (`mismatch`), because its list ID differs from the marker.
 3. Start the gateway. The startup check loads the store; list ID, status
-   indices and revocations are exactly those of the backup. Revocations made
-   after the backup are missing and must be repeated from the admin audit
-   trail.
+   indices and revocations are exactly those of the backup. Changes made after
+   the backup are missing:
+   - **Revocations** read as valid again until repeated. The gateway keeps no
+     durable record of them: the only trace is the `[audit] REVOKE` line on
+     standard output, if your platform retained those logs. Otherwise use your
+     own records.
+   - **Credentials issued after the backup** are unknown to the store. They
+     read as valid and can no longer be revoked. Their status index can also
+     be assigned again, so revoking a newer credential could affect one of them.
+     `provenance/issuance.jsonl` can help to identify them (best-effort, no
+     status index).
+
+   Back up often enough that this gap is acceptable, and record it after a
+   restore.
 4. Only if no backup exists and starting a new list is a deliberate
    decision: remove the marker. The next start creates a new list ID.
    Credentials issued before then point at the old list URL, which now
