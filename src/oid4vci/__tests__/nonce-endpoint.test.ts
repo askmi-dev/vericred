@@ -10,6 +10,7 @@ import { describe, it, expect, beforeAll, afterAll, vi } from 'vitest';
 import { mkdirSync, rmSync, writeFileSync } from 'fs';
 import { generateKeyPair, exportJWK, SignJWT } from 'jose';
 import { loadSecrets } from '../../config/secrets.js';
+import { removeTestDir } from '../../__tests__/remove-test-dir.js';
 
 const tempDir = './src/oid4vci/__tests__/temp-data-nonce-endpoint';
 const PORT = '3561';
@@ -65,7 +66,7 @@ describe('authorization server metadata and nonce endpoint', () => {
 
   afterAll(() => {
     for (const k of ['DATA_DIR', 'PORT', 'ISSUER_URL']) delete process.env[k];
-    rmSync(tempDir, { recursive: true, force: true });
+    removeTestDir(tempDir);
   });
 
   it('publishes authorization server metadata that matches what /token does', async () => {
