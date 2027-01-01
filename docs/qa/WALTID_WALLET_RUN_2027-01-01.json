@@ -1,0 +1,262 @@
+{
+  "wallet": {
+    "image": "waltid/wallet-api2:1.3.3",
+    "digest": "sha256:9217ef72a68a03d47220da8aca64f7306fad24b5df8c99b1fe3592f23305f879"
+  },
+  "issuer_commit": "6c2dcaf268149d319d7c1287fd01a22d237d963b",
+  "run_unmodified_issuer": {
+    "requests": [
+      {
+        "at": "2027-01-01T17:21:38.118Z",
+        "method": "GET",
+        "path": "/.well-known/openid-credential-issuer",
+        "status": 200,
+        "response": {
+          "top_level_keys": [
+            "batch_credential_issuance",
+            "credential_configurations_supported",
+            "credential_endpoint",
+            "credential_issuer",
+            "display",
+            "issuer",
+            "token_endpoint"
+          ],
+          "AgeCredential": {
+            "format": "dc+sd-jwt",
+            "vct": "urn:vericred:issuer.vericred.test:AgeCredential",
+            "proof_types_supported": {
+              "jwt": {
+                "proof_signing_alg_values_supported": [
+                  "ES256"
+                ]
+              }
+            }
+          }
+        }
+      },
+      {
+        "at": "2027-01-01T17:21:38.125Z",
+        "method": "GET",
+        "path": "/.well-known/oauth-authorization-server",
+        "status": 404,
+        "response": "(HTML, Express default 404)"
+      },
+      {
+        "at": "2027-01-01T17:21:38.130Z",
+        "method": "GET",
+        "path": "/.well-known/openid-configuration",
+        "status": 404,
+        "response": "(HTML, Express default 404)"
+      }
+    ],
+    "wallet_result": {
+      "http_status": 500,
+      "message": "Failed to resolve authorization server metadata for https://issuer.vericred.test. Tried 2 endpoint(s): /.well-known/oauth-authorization-server -> 404, /.well-known/openid-configuration -> 404",
+      "credentials_stored": 0
+    }
+  },
+  "diagnostic_1_authorization_server_metadata_shim": {
+    "note": "Not interop evidence.",
+    "requests": [
+      {
+        "at": "2027-01-01T17:21:10.427Z",
+        "method": "GET",
+        "path": "/.well-known/openid-credential-issuer",
+        "status": 200,
+        "response": {
+          "top_level_keys": [
+            "batch_credential_issuance",
+            "credential_configurations_supported",
+            "credential_endpoint",
+            "credential_issuer",
+            "display",
+            "issuer",
+            "token_endpoint"
+          ],
+          "AgeCredential": {
+            "format": "dc+sd-jwt",
+            "vct": "urn:vericred:issuer.vericred.test:AgeCredential",
+            "proof_types_supported": {
+              "jwt": {
+                "proof_signing_alg_values_supported": [
+                  "ES256"
+                ]
+              }
+            }
+          }
+        }
+      },
+      {
+        "at": "2027-01-01T17:21:10.434Z",
+        "method": "GET",
+        "path": "/.well-known/oauth-authorization-server",
+        "status": 200,
+        "answered_by": "test shim, NOT VeriCred",
+        "response": {
+          "issuer": "https://issuer.vericred.test",
+          "token_endpoint": "https://issuer.vericred.test/token",
+          "response_types_supported": [
+            "code"
+          ],
+          "grant_types_supported": [
+            "urn:ietf:params:oauth:grant-type:pre-authorized_code"
+          ],
+          "pre-authorized_grant_anonymous_access_supported": true
+        }
+      },
+      {
+        "at": "2027-01-01T17:21:10.458Z",
+        "method": "POST",
+        "path": "/token",
+        "status": 200,
+        "response": {
+          "access_token": "<redacted>",
+          "token_type": "Bearer",
+          "expires_in": 300,
+          "c_nonce": "<redacted>",
+          "c_nonce_expires_in": 300
+        }
+      },
+      {
+        "at": "2027-01-01T17:21:10.488Z",
+        "method": "POST",
+        "path": "/credentials",
+        "status": 400,
+        "request": {
+          "keys": [
+            "credential_configuration_id",
+            "proofs"
+          ],
+          "proof_count": 1,
+          "proof_header": {
+            "alg": "ES256",
+            "typ": "openid4vci-proof+jwt",
+            "jwk": "<redacted P-256 public key>"
+          },
+          "proof_payload": {
+            "aud": "https://issuer.vericred.test",
+            "iat": 1798824070
+          }
+        },
+        "response": {
+          "error": "invalid_proof",
+          "error_description": "Proof JWT missing nonce"
+        }
+      }
+    ],
+    "wallet_result": {
+      "http_status": 502,
+      "failure_stage": "REQUEST",
+      "credentials_stored": 0
+    }
+  },
+  "diagnostic_2_metadata_and_nonce_endpoint_shim": {
+    "note": "Not interop evidence. The shim also added nonce_endpoint to the issuer metadata; /nonce returned VeriCred's own c_nonce from the token response.",
+    "requests": [
+      {
+        "at": "2027-01-01T17:21:20.414Z",
+        "method": "GET",
+        "path": "/.well-known/openid-credential-issuer",
+        "status": 200,
+        "response": {
+          "top_level_keys": [
+            "batch_credential_issuance",
+            "credential_configurations_supported",
+            "credential_endpoint",
+            "credential_issuer",
+            "display",
+            "issuer",
+            "nonce_endpoint",
+            "token_endpoint"
+          ],
+          "AgeCredential": {
+            "format": "dc+sd-jwt",
+            "vct": "urn:vericred:issuer.vericred.test:AgeCredential",
+            "proof_types_supported": {
+              "jwt": {
+                "proof_signing_alg_values_supported": [
+                  "ES256"
+                ]
+              }
+            }
+          }
+        }
+      },
+      {
+        "at": "2027-01-01T17:21:20.421Z",
+        "method": "GET",
+        "path": "/.well-known/oauth-authorization-server",
+        "status": 200,
+        "answered_by": "test shim, NOT VeriCred",
+        "response": {
+          "issuer": "https://issuer.vericred.test",
+          "token_endpoint": "https://issuer.vericred.test/token",
+          "response_types_supported": [
+            "code"
+          ],
+          "grant_types_supported": [
+            "urn:ietf:params:oauth:grant-type:pre-authorized_code"
+          ],
+          "pre-authorized_grant_anonymous_access_supported": true
+        }
+      },
+      {
+        "at": "2027-01-01T17:21:20.429Z",
+        "method": "POST",
+        "path": "/token",
+        "status": 200,
+        "response": {
+          "access_token": "<redacted>",
+          "token_type": "Bearer",
+          "expires_in": 300,
+          "c_nonce": "<redacted>",
+          "c_nonce_expires_in": 300
+        }
+      },
+      {
+        "at": "2027-01-01T17:21:20.435Z",
+        "method": "POST",
+        "path": "/nonce",
+        "status": 200,
+        "answered_by": "test shim, NOT VeriCred",
+        "response": {
+          "c_nonce": "<redacted>"
+        }
+      },
+      {
+        "at": "2027-01-01T17:21:20.447Z",
+        "method": "POST",
+        "path": "/credentials",
+        "status": 200,
+        "request": {
+          "keys": [
+            "credential_configuration_id",
+            "proofs"
+          ],
+          "proof_count": 1,
+          "proof_header": {
+            "alg": "ES256",
+            "typ": "openid4vci-proof+jwt",
+            "jwk": "<redacted P-256 public key>"
+          },
+          "proof_payload": {
+            "aud": "https://issuer.vericred.test",
+            "iat": 1798824080,
+            "nonce": "<redacted>"
+          }
+        },
+        "response": {
+          "credentials": [
+            "<redacted SD-JWT VC>"
+          ],
+          "c_nonce": "<redacted>",
+          "c_nonce_expires_in": 300
+        }
+      }
+    ],
+    "wallet_result": {
+      "http_status": 200,
+      "credentials_stored": 1
+    }
+  }
+}
