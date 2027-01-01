@@ -7,14 +7,20 @@ import { existsSync, rmSync, mkdirSync, writeFileSync, readFileSync, copyFileSyn
 import { spawn } from 'node:child_process';
 import { jwtVerify } from 'jose';
 
-const fsControl = vi.hoisted(() => ({ failRename: false }));
+const fsControl = vi.hoisted(() => ({ failRename: false, failDirFsync: false }));
 vi.mock('fs', async (importOriginal) => {
   const real = await importOriginal<typeof import('fs')>();
   const renameSync: typeof real.renameSync = (from, to) => {
     if (fsControl.failRename) throw Object.assign(new Error('simulated crash before rename'), { code: 'EIO' });
     return real.renameSync(from, to);
   };
-  return { ...real, default: { ...real, renameSync }, renameSync };
+  const fsyncSync: typeof real.fsyncSync = (fd) => {
+    if (fsControl.failDirFsync && real.fstatSync(fd).isDirectory()) {
+      throw Object.assign(new Error('simulated directory fsync failure'), { code: 'EIO' });
+    }
+    return real.fsyncSync(fd);
+  };
+  return { ...real, default: { ...real, renameSync, fsyncSync }, renameSync, fsyncSync };
 });
 
 import {
@@ -37,12 +43,14 @@ async function publishedLst(): Promise<string> {
 describe('status list store durability (#44)', () => {
   beforeEach(() => {
     fsControl.failRename = false;
+    fsControl.failDirFsync = false;
     process.env['DATA_DIR'] = DATA_DIR;
     rmSync(DATA_DIR, { recursive: true, force: true });
     mkdirSync(DATA_DIR, { recursive: true });
   });
   afterEach(() => {
     fsControl.failRename = false;
+    fsControl.failDirFsync = false;
     rmSync(DATA_DIR, { recursive: true, force: true });
   });
 
@@ -101,6 +109,19 @@ describe('status list store durability (#44)', () => {
     expect(readFileSync(STORE, 'utf-8')).toBe(before);
     expect(getIssuedCredentials().find(c => c.credentialId === 'c1')?.revoked).toBe(false);
     expect(readdirSync(DATA_DIR).filter(f => f.includes('.tmp.'))).toEqual([]);
+  });
+
+  // Windows never fsyncs the directory, so this failure cannot occur there.
+  it.skipIf(process.platform === 'win32')('a change that is on disk but not confirmed durable is not reported as undone', () => {
+    assignStatusIndex('c1', 'a@example.com');
+    fsControl.failDirFsync = true;
+    let error: unknown;
+    try { revokeCredential('c1'); } catch (e) { error = e; }
+    fsControl.failDirFsync = false;
+    expect(error).toBeInstanceOf(StatusListUnavailableError);
+    expect((error as StatusListUnavailableError).reason).toBe('persist_unconfirmed');
+    expect((error as Error).message).not.toMatch(/did not happen/);
+    expect(getIssuedCredentials().find(c => c.credentialId === 'c1')?.revoked).toBe(true);
   });
 
   it('a leftover temp file from an interrupted write is ignored', () => {

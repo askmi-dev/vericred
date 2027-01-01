@@ -18,7 +18,7 @@
  * included), and new credentials go to a fresh Token Status List ID.
  */
 import { readFileSync, existsSync, mkdirSync } from 'fs';
-import { writeFileDurable } from '../storage/durable-write.js';
+import { DurabilityUnconfirmedError, writeFileDurable } from '../storage/durable-write.js';
 import { acquireWriterLock } from '../storage/writer-lock.js';
 import { randomInt, randomUUID } from 'crypto';
 import { deflateSync } from 'zlib';
@@ -47,11 +47,12 @@ function getPaths() {
  * - mismatch: statuslist.json belongs to a different list than the marker
  * - unclassified: legacy store whose revocation format must be set by an operator
  * - locked: another process owns the store, or locking is unavailable
- * - persist_failed: a change could not be written durably and did not happen
+ * - persist_failed: a change could not be written and did not happen
+ * - persist_unconfirmed: a change is on disk, but may not survive a power loss
  */
 export class StatusListUnavailableError extends Error {
   constructor(
-    readonly reason: 'corrupt' | 'lost' | 'mismatch' | 'unclassified' | 'locked' | 'persist_failed',
+    readonly reason: 'corrupt' | 'lost' | 'mismatch' | 'unclassified' | 'locked' | 'persist_failed' | 'persist_unconfirmed',
     message: string,
     options?: { cause?: unknown },
   ) {
@@ -162,6 +163,11 @@ function persist(path: string, data: string): void {
   try {
     writeFileDurable(path, data);
   } catch (err) {
+    if (err instanceof DurabilityUnconfirmedError) {
+      throw new StatusListUnavailableError('persist_unconfirmed',
+        `${err.message}. The change is in effect now, but may be lost in a power failure. Check the storage and the credential's status.`,
+        { cause: err });
+    }
     throw new StatusListUnavailableError('persist_failed',
       `Could not persist ${path}: ${(err as Error).message}. The change did not happen.`, { cause: err });
   }

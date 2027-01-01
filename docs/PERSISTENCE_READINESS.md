@@ -43,7 +43,10 @@ revoked credential read as valid again, so the store is handled fail-closed:
 - **Writes** use the same crash-safe helper as the offer store
   (`src/storage/durable-write.ts`: temp file, fsync, rename, directory
   fsync). A revocation or a new status index is reported only after that
-  write succeeded; a failed write throws and nothing changes on disk.
+  write succeeded. A write that fails up to the rename changes nothing on disk
+  (`persist_failed`). If only the final directory fsync fails, the change is in
+  effect but may not survive a power loss (`persist_unconfirmed`); check the
+  credential's status before repeating it.
 - **Marker:** `DATA_DIR/statuslist.marker.json` records the list ID at first
   boot. If `statuslist.json` is missing while the marker exists, the store
   counts as lost, not as a first boot.

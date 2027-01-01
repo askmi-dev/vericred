@@ -1,13 +1,25 @@
-import { existsSync, mkdirSync, openSync, writeFileSync, fsyncSync, closeSync, renameSync, unlinkSync } from 'fs';
-import { dirname } from 'path';
+import { existsSync, mkdirSync, openSync, writeFileSync, fsyncSync, closeSync, renameSync, unlinkSync, readdirSync } from 'fs';
+import { basename, dirname, join } from 'path';
 import { randomUUID } from 'crypto';
+
+/**
+ * The new content is in place, but the directory fsync failed: it is visible
+ * now and may or may not survive a power loss. Not the same as "not written".
+ */
+export class DurabilityUnconfirmedError extends Error {
+  constructor(path: string, cause: unknown) {
+    super(`${path} was replaced, but the directory fsync failed: ${(cause as Error).message}`, { cause });
+    this.name = 'DurabilityUnconfirmedError';
+  }
+}
 
 /**
  * Crash-safe file replacement: write a temp file next to the target, fsync
  * it, rename it over the target, then fsync the directory (POSIX) so the
  * rename itself survives a power loss. A crash at any point leaves either
- * the old or the new content, never a torn file. On failure the temp file
- * is removed and the error is rethrown; the target is untouched.
+ * the old or the new content, never a torn file. On failure up to the rename
+ * the temp file is removed and the error is rethrown; the target is untouched.
+ * After the rename, a failed directory fsync throws DurabilityUnconfirmedError.
  *
  * Callers report a state change as done only after this returns.
  */
@@ -22,14 +34,17 @@ export function writeFileDurable(path: string, data: string, mode = 0o600): void
       fsyncSync(fd);
     } finally { closeSync(fd); }
     renameSync(tmp, path);
-    // Windows cannot fsync a directory handle (EPERM); there the file data
-    // was already flushed above and the rename replaces the file atomically.
-    if (process.platform !== 'win32') {
-      const dirFd = openSync(dir, 'r');
-      try { fsyncSync(dirFd); } finally { closeSync(dirFd); }
-    }
   } catch (err) {
     try { unlinkSync(tmp); } catch { /* nothing to clean up */ }
     throw err;
+  }
+  // Windows cannot fsync a directory handle (EPERM); there the file data
+  // was already flushed above and the rename replaces the file atomically.
+  if (process.platform === 'win32') return;
+  try {
+    const dirFd = openSync(dir, 'r');
+    try { fsyncSync(dirFd); } finally { closeSync(dirFd); }
+  } catch (err) {
+    throw new DurabilityUnconfirmedError(path, err);
   }
 }
