@@ -4,7 +4,7 @@ import path from 'path';
 import { isPathWithinRoot } from './util/path-containment.js';
 import { loadConfig } from './config/loader.js';
 import { noteMetadataRequest, observedOrigin, getIssuerUrlStatus, startupIssuerUrlWarning } from './config/issuer-url-check.js';
-import { checkStatusListStore, lockStatusListStore, StatusListUnavailableError } from './revocation/statuslist.js';
+import { checkStatusListStore, cleanUpStatusListTempFiles, lockStatusListStore, StatusListUnavailableError } from './revocation/statuslist.js';
 import { loadSecrets } from './config/secrets.js';
 import { getKeyProvider } from './keys/provider.js';
 import { createDidRouter } from './did/publisher.js';
@@ -118,6 +118,7 @@ const dataPath = config.dataSource.path ?? './data/holders.json';
 try {
   lockStatusListStore();
   checkStatusListStore();
+  cleanUpStatusListTempFiles();
 } catch (e) {
   if (!(e instanceof StatusListUnavailableError)) throw e;
   console.error('[startup] FATAL: ' + e.message);

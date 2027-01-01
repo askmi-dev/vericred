@@ -47,6 +47,10 @@ revoked credential read as valid again, so the store is handled fail-closed:
   (`persist_failed`). If only the final directory fsync fails, the change is in
   effect but may not survive a power loss (`persist_unconfirmed`); check the
   credential's status before repeating it.
+- **Leftover temp files:** a process killed mid-write can leave
+  `statuslist.json.tmp.<uuid>`, a copy of the list with holder emails. The
+  next successful start removes these files. If the store is untrusted they
+  stay, because they may help diagnosis.
 - **Marker:** `DATA_DIR/statuslist.marker.json` records the list ID at first
   boot. If `statuslist.json` is missing while the marker exists, the store
   counts as lost, not as a first boot.

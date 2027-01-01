@@ -6,7 +6,7 @@
 import { describe, it, expect, afterEach } from 'vitest';
 import { spawn, type ChildProcess } from 'node:child_process';
 import { once } from 'node:events';
-import { mkdtempSync, writeFileSync } from 'node:fs';
+import { mkdtempSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
 import { createServer, type AddressInfo } from 'node:net';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
@@ -113,4 +113,32 @@ describe('revocation store writer lock (#44)', () => {
     expect(second.exitCode).toBe(1);
     expect(second.logs).toMatch(LOCK_REFUSED);
   }, 60000);
+
+  describe('temp files left by an interrupted write (they hold holder emails)', () => {
+    const leftovers = [
+      'statuslist.json.tmp.0b7e8f0e-5c1b-4a51-9a53-0d6a3a1c2b3d',
+      'statuslist.marker.json.tmp.1c8f9a1f-6d2c-4b62-8b64-1e7b4b2d3c4e',
+    ];
+    const tempFiles = (dir: string) => readdirSync(dir).filter(f => f.includes('.tmp.')).sort();
+
+    it('are removed at startup once the store is known to be good', async () => {
+      const dir = tempDir();
+      for (const f of leftovers) writeFileSync(join(dir, f), '{"half":');
+      writeFileSync(join(dir, 'statuslist.json.tmp.operator-copy'), 'not ours');
+      const gateway = await start({ DATA_DIR: dir, OFFER_STORE: 'memory' });
+      expect(gateway.ready, gateway.logs).toBe(true);
+      expect(tempFiles(dir)).toEqual(['statuslist.json.tmp.operator-copy']);
+    }, 60000);
+
+    it('are kept for diagnosis when the store is lost', async () => {
+      const dir = tempDir();
+      const env = { DATA_DIR: dir, OFFER_STORE: 'memory' };
+      await kill(await start(env));
+      rmSync(join(dir, 'statuslist.json'));
+      for (const f of leftovers) writeFileSync(join(dir, f), '{"half":');
+      const gateway = await start(env);
+      expect(gateway.exitCode).toBe(1);
+      expect(tempFiles(dir)).toEqual(leftovers);
+    }, 60000);
+  });
 });

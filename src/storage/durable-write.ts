@@ -48,3 +48,18 @@ export function writeFileDurable(path: string, data: string, mode = 0o600): void
     throw new DurabilityUnconfirmedError(path, err);
   }
 }
+
+const TEMP_SUFFIX = /^\.tmp\.[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/;
+
+/**
+ * Remove temp files that writeFileDurable left behind for `path` when the
+ * process was killed mid-write. Call only while holding the writer lock:
+ * otherwise this could delete another process's write in progress.
+ */
+export function removeLeftoverTempFiles(path: string): void {
+  const dir = dirname(path);
+  const name = basename(path);
+  for (const file of readdirSync(dir)) {
+    if (file.startsWith(name) && TEMP_SUFFIX.test(file.slice(name.length))) unlinkSync(join(dir, file));
+  }
+}

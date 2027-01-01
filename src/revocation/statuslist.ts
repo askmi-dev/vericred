@@ -18,7 +18,7 @@
  * included), and new credentials go to a fresh Token Status List ID.
  */
 import { readFileSync, existsSync, mkdirSync } from 'fs';
-import { DurabilityUnconfirmedError, writeFileDurable } from '../storage/durable-write.js';
+import { DurabilityUnconfirmedError, removeLeftoverTempFiles, writeFileDurable } from '../storage/durable-write.js';
 import { acquireWriterLock } from '../storage/writer-lock.js';
 import { randomInt, randomUUID } from 'crypto';
 import { deflateSync } from 'zlib';
@@ -276,6 +276,22 @@ export function lockStatusListStore(): void {
  */
 export function checkStatusListStore(): void {
   loadStore();
+}
+
+/**
+ * Remove temp files an interrupted write left behind: they are copies of the
+ * list, holder emails included. Call after lockStatusListStore (no write can
+ * be in progress) and checkStatusListStore (with an untrusted store they may
+ * help diagnosis and stay). A failure is logged and does not stop the server.
+ */
+export function cleanUpStatusListTempFiles(): void {
+  const { statusPath, markerPath } = getPaths();
+  try {
+    removeLeftoverTempFiles(statusPath);
+    removeLeftoverTempFiles(markerPath);
+  } catch (err) {
+    console.error('[statuslist] Could not remove leftover temp files:', (err as Error).message);
+  }
 }
 
 /**
