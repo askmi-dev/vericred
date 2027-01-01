@@ -258,5 +258,154 @@
       "http_status": 200,
       "credentials_stored": 1
     }
+  },
+  "second_run_pull_request_commit": {
+    "issuer_commit": "993414859113e11dea803b4b48c24d42f075c465",
+    "note": "No shim. The TLS terminator passed every response through unchanged.",
+    "requests": [
+      {
+        "at": "2027-01-01T17:27:20.717Z",
+        "method": "GET",
+        "path": "/.well-known/openid-credential-issuer",
+        "status": 200,
+        "response": {
+          "nonce_endpoint": "https://issuer.vericred.test/nonce",
+          "top_level_keys": [
+            "batch_credential_issuance",
+            "credential_configurations_supported",
+            "credential_endpoint",
+            "credential_issuer",
+            "display",
+            "issuer",
+            "nonce_endpoint",
+            "token_endpoint"
+          ]
+        }
+      },
+      {
+        "at": "2027-01-01T17:27:20.775Z",
+        "method": "GET",
+        "path": "/.well-known/oauth-authorization-server",
+        "status": 200,
+        "response": {
+          "issuer": "https://issuer.vericred.test",
+          "token_endpoint": "https://issuer.vericred.test/token",
+          "grant_types_supported": [
+            "urn:ietf:params:oauth:grant-type:pre-authorized_code"
+          ],
+          "token_endpoint_auth_methods_supported": [
+            "none"
+          ],
+          "pre-authorized_grant_anonymous_access_supported": true
+        }
+      },
+      {
+        "at": "2027-01-01T17:27:20.823Z",
+        "method": "POST",
+        "path": "/token",
+        "status": 200,
+        "response": {
+          "access_token": "<redacted>",
+          "token_type": "Bearer",
+          "expires_in": 300,
+          "c_nonce": "<redacted>",
+          "c_nonce_expires_in": 300
+        }
+      },
+      {
+        "at": "2027-01-01T17:27:20.841Z",
+        "method": "POST",
+        "path": "/nonce",
+        "status": 200,
+        "response": {
+          "c_nonce": "<redacted>"
+        }
+      },
+      {
+        "at": "2027-01-01T17:27:20.881Z",
+        "method": "POST",
+        "path": "/credentials",
+        "status": 200,
+        "request": {
+          "keys": [
+            "credential_configuration_id",
+            "proofs"
+          ],
+          "proof_count": 1,
+          "proof_header": {
+            "alg": "ES256",
+            "typ": "openid4vci-proof+jwt",
+            "jwk": "<redacted P-256 public key>"
+          },
+          "proof_payload": {
+            "aud": "https://issuer.vericred.test",
+            "iat": 1798824440,
+            "nonce": "<redacted>"
+          }
+        },
+        "response": {
+          "credentials": [
+            "<redacted SD-JWT VC>"
+          ]
+        }
+      }
+    ],
+    "wallet_result": {
+      "http_status": 200,
+      "credentials_stored": 1
+    },
+    "same_offer_again": {
+      "requests": [
+        {
+          "at": "2027-01-01T17:27:21.189Z",
+          "method": "GET",
+          "path": "/.well-known/openid-credential-issuer",
+          "status": 200,
+          "response": {
+            "nonce_endpoint": "https://issuer.vericred.test/nonce",
+            "top_level_keys": [
+              "batch_credential_issuance",
+              "credential_configurations_supported",
+              "credential_endpoint",
+              "credential_issuer",
+              "display",
+              "issuer",
+              "nonce_endpoint",
+              "token_endpoint"
+            ]
+          }
+        },
+        {
+          "at": "2027-01-01T17:27:21.197Z",
+          "method": "GET",
+          "path": "/.well-known/oauth-authorization-server",
+          "status": 200,
+          "response": {
+            "issuer": "https://issuer.vericred.test",
+            "token_endpoint": "https://issuer.vericred.test/token",
+            "grant_types_supported": [
+              "urn:ietf:params:oauth:grant-type:pre-authorized_code"
+            ],
+            "token_endpoint_auth_methods_supported": [
+              "none"
+            ],
+            "pre-authorized_grant_anonymous_access_supported": true
+          }
+        },
+        {
+          "at": "2027-01-01T17:27:21.208Z",
+          "method": "POST",
+          "path": "/token",
+          "status": 400,
+          "response": {
+            "error": "invalid_grant"
+          }
+        }
+      ],
+      "wallet_result": {
+        "http_status": 400,
+        "message": "invalid_grant"
+      }
+    }
   }
 }

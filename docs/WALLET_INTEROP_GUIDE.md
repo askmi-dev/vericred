@@ -21,7 +21,7 @@ making any wallet-specific claim.
 
 | Wallet | Evidence at the checked revision |
 |---|---|
-| walt.id Wallet API 2, version 1.3.3 | **Not passed** on 2027-01-01 against `6c2dcaf` (unmodified issuer, local HTTPS, headless wallet service). The wallet stops before the token request because `/.well-known/oauth-authorization-server` returns 404. See the [run record](qa/WALTID_WALLET_RUN_2027-01-01.md). |
+| walt.id Wallet API 2, version 1.3.3 | **Not passed** on 2027-01-01 against `6c2dcaf` (unmodified issuer, local HTTPS, headless wallet service). The wallet stops before the token request because `/.well-known/oauth-authorization-server` returns 404. **Passed** the same day on `9934148`, the commit of draft [#91](https://github.com/askmi-dev/vericred/pull/91), which is not merged. See the [run record](qa/WALTID_WALLET_RUN_2027-01-01.md). |
 | walt.id mobile and web wallets | No issuance run recorded. |
 | EUDI Wallet (Reference App) | No issuance run recorded. |
 | Sphereon | No issuance run recorded. |

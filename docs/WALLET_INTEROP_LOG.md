@@ -5,6 +5,7 @@
 | Date | Wallet and version | Issuer commit | Environment | Result |
 |---|---|---|---|---|
 | 2027-01-01 | walt.id Wallet API 2, 1.3.3 (official container image) | `6c2dcaf` | Local HTTPS, private test CA, no device | **Not passed**: authorization server metadata missing. [Record](qa/WALTID_WALLET_RUN_2027-01-01.md) |
+| 2027-01-01 | Same wallet and version | `9934148` (draft [#91](https://github.com/askmi-dev/vericred/pull/91), not merged) | Same | **Passed**: one credential stored. [Record](qa/WALTID_WALLET_RUN_2027-01-01.md#second-run-on-the-pull-request-commit) |
 
 ## Troubleshooting
 

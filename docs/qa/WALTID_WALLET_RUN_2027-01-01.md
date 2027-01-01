@@ -1,6 +1,11 @@
 # External wallet run: walt.id Wallet API 2, 2027-01-01
 
-**Result: not passed.** The unmodified issuer did not get a credential into the wallet.
+| Run | Issuer commit | Result |
+|---|---|---|
+| 1 | `6c2dcaf` (main) | **Not passed.** No credential reached the wallet. |
+| 2 | `9934148` (draft [#91](https://github.com/askmi-dev/vericred/pull/91), not merged) | **Passed.** One holder-bound credential stored. |
+
+Main still fails until [#91](https://github.com/askmi-dev/vericred/pull/91) is merged. Everything up to "Second run" describes run 1.
 
 | Field | Value |
 |---|---|
@@ -35,13 +40,26 @@ These two follow-up runs are **not interop evidence**. A test proxy answered req
 
 For this wallet and profile, no third blocker appeared. OID4VCI 1.0 section 7 says an issuer that requires `c_nonce` in proofs must offer a Nonce Endpoint; section 6.2 does not list `c_nonce` in the token response.
 
+## Second run, on the pull request commit
+
+Draft [#91](https://github.com/askmi-dev/vericred/pull/91) adds authorization server metadata and a nonce endpoint. The setup matches run 1, with these differences:
+
+| Field | Value |
+|---|---|
+| Time | 2027-01-01, 17:27:20 UTC |
+| Issuer | `993414859113e11dea803b4b48c24d42f075c465`, built from a clean checkout, new keys and empty state |
+| Wallet | Same image digest, new wallet and key |
+| Shim | None. VeriCred has no TLS of its own, so a local TLS terminator sits in front of it, as in run 1. It recorded the traffic and passed every response through unchanged. |
+
+The wallet read both metadata documents, then called `/token`, `/nonce` and `/credentials`. All returned 200, and the wallet lists one `dc+sd-jwt` credential from `did:web:issuer.vericred.test`. Using the same offer again returned `invalid_grant`.
+
 ## Not covered
 
 - A phone, an app, a QR scan, or a public HTTPS deployment. This is walt.id's wallet service, driven through its HTTP API.
 - Checking the issuer signature against `did:web`, revocation status, presentation, or batch issuance in the wallet.
 - EUDI, Sphereon, Lissi, and other walt.id wallets or versions.
 
-The [sanitized request record](WALTID_WALLET_RUN_2027-01-01.json) has all three runs. Codes, tokens, nonces, keys and the credential are removed.
+The [sanitized request record](WALTID_WALLET_RUN_2027-01-01.json) has both runs and the two diagnostics. Codes, tokens, nonces, keys and the credential are removed.
 
 ## Repeat the run
 
