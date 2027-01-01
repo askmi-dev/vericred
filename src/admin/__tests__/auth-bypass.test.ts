@@ -1,6 +1,11 @@
-import { describe, it, expect, beforeAll } from 'vitest';
+import { describe, it, expect, beforeAll, afterAll } from 'vitest';
+import { mkdirSync } from 'fs';
 import { loadSecrets } from '../../config/secrets.js';
+import { removeTestDir } from '../../__tests__/remove-test-dir.js';
 import { sessionCookieFrom } from './session-cookie.js';
+
+// Own directory: test files run in parallel and a DATA_DIR has one writer (#44).
+const DATA_DIR = './src/admin/__tests__/temp-data-auth-bypass';
 
 describe('Auth Bypass Protection', () => {
 
@@ -18,6 +23,9 @@ describe('Auth Bypass Protection', () => {
 
   beforeAll(async () => {
     // Set a custom port to avoid conflict
+    removeTestDir(DATA_DIR);
+    mkdirSync(DATA_DIR, { recursive: true });
+    process.env['DATA_DIR'] = DATA_DIR;
     process.env['PORT'] = '3511';
     serverUrl = 'http://localhost:3511';
 
@@ -27,6 +35,8 @@ describe('Auth Bypass Protection', () => {
     // Small delay to ensure server started listening
     await new Promise(resolve => setTimeout(resolve, 500));
   });
+
+  afterAll(() => removeTestDir(DATA_DIR));
 
   it('blocks unauthorized access to /console/dashboard', async () => {
     const res = await fetch(`${serverUrl}/console/dashboard`, {

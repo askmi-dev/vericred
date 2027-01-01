@@ -1,17 +1,27 @@
-import { describe, it, expect, beforeAll } from 'vitest';
+import { describe, it, expect, beforeAll, afterAll } from 'vitest';
+import { mkdirSync } from 'fs';
 import { loadSecrets } from '../../config/secrets.js';
+import { removeTestDir } from '../../__tests__/remove-test-dir.js';
+
+// Own directory: test files run in parallel and a DATA_DIR has one writer (#44).
+const DATA_DIR = './src/admin/__tests__/temp-data-login-csrf';
 
 describe('Login CSRF Protection', () => {
   let serverUrl: string;
   const adminApiKey = loadSecrets().adminApiKey;
 
   beforeAll(async () => {
+    removeTestDir(DATA_DIR);
+    mkdirSync(DATA_DIR, { recursive: true });
+    process.env['DATA_DIR'] = DATA_DIR;
     process.env['PORT'] = '3521';
     serverUrl = 'http://localhost:3521';
 
     await import('../../server.js');
     await new Promise(resolve => setTimeout(resolve, 500));
   });
+
+  afterAll(() => removeTestDir(DATA_DIR));
 
   const getCsrfData = async () => {
     const res = await fetch(`${serverUrl}/admin/login`);

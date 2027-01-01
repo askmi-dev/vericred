@@ -1,6 +1,11 @@
 import { describe, it, expect, beforeAll, afterAll } from 'vitest';
+import { mkdirSync } from 'fs';
 import { loadSecrets } from '../../config/secrets.js';
+import { removeTestDir } from '../../__tests__/remove-test-dir.js';
 import { sessionCookieFrom } from './session-cookie.js';
+
+// Own directory: test files run in parallel and a DATA_DIR has one writer (#44).
+const DATA_DIR = './src/admin/__tests__/temp-data-pii';
 
 describe('Administrative PII-Masking E2E Integration', () => {
 
@@ -18,7 +23,9 @@ describe('Administrative PII-Masking E2E Integration', () => {
 
   beforeAll(async () => {
     // Set a custom port to avoid conflicts
-    process.env['DATA_DIR'] = './data';
+    removeTestDir(DATA_DIR);
+    mkdirSync(DATA_DIR, { recursive: true });
+    process.env['DATA_DIR'] = DATA_DIR;
     process.env['PORT'] = '3530';
     serverUrl = 'http://localhost:3530';
 
@@ -32,6 +39,7 @@ describe('Administrative PII-Masking E2E Integration', () => {
   afterAll(() => {
     // Clean up environment variables
     delete process.env['PII_ADMIN_MODE'];
+    removeTestDir(DATA_DIR);
   });
 
   it('blocks unauthorized access to administrative JSON APIs', async () => {
