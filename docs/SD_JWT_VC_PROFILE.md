@@ -47,7 +47,7 @@ Decided 2026-12-12. Code: `verifyHolderProofJwt` in `src/oid4vci/proof.ts`. Veri
 | `jwk` | EC P-256 with `x`, `y`; no private or symmetric members (`d`, `p`, `q`, `dp`, `dq`, `qi`, `oth`, `k`). Only `kty`, `crv`, `x`, `y` are imported. | `invalid_proof`, policy |
 | Signature, `aud` | Checked by jose, pinned to `PROOF_SIGNING_ALGS` (second line of defence) | `invalid_proof`, signature |
 | `iat` | Not older than 300 s, not more than 30 s in the future (`MAX_PROOF_CLOCK_SKEW_SECONDS`). jose does not check a future `iat` on its own. | `invalid_proof`, policy |
-| `nonce` | Equals the current `c_nonce` | `invalid_nonce`, policy |
+| `nonce` | An unused `c_nonce` from `POST /nonce` (OID4VCI 1.0), or the current `c_nonce` from the token response (earlier drafts). Single use; one nonce for all proofs in a request. | `invalid_nonce`, policy |
 
 Error codes are the ones OID4VCI 1.0 §8.3.1.2 defines. A failed signature used to return `invalid_proof_jwt`, which the spec does not define; it is now `invalid_proof`. The stage (`policy` or `signature`) is on `ProofVerificationError.stage` for logs and tests; it is not sent to the wallet.
 

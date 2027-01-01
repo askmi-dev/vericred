@@ -8,7 +8,8 @@ import { lookupAccessToken, rotateNonce } from './token.js';
 import { assignStatusIndex } from '../revocation/statuslist.js';
 import { getTemplate, CredentialTemplate } from '../credentials/registry.js';
 import { buildSdJwtPayload, combineSdJwt } from '../sdjwt/disclosures.js';
-import { verifyHolderProofJwt, ProofVerificationError } from './proof.js';
+import { verifyHolderProofJwt, peekProofNonce, ProofVerificationError } from './proof.js';
+import { isUsableNonce, consumeNonce } from './nonce.js';
 import { logInterop } from './interop-logger.js';
 import { appendProvenanceRecord } from '../provenance/store.js';
 import { DEFAULT_BATCH_SIZE } from './metadata.js';
@@ -135,16 +136,21 @@ export function createCredentialRouter(pseudonymSecret: string): Router {
     /** One entry per credential copy to issue. */
     const holders: Array<{ thumbprint: string; jwk?: Record<string, unknown> }> = [];
 
+    // Two c_nonce sources: the Nonce Endpoint (OID4VCI 1.0) or the token
+    // response (earlier drafts). One nonce covers every proof in a request.
+    const claimedNonce = proofJwts[0] ? peekProofNonce(proofJwts[0]) : undefined;
+    const endpointNonce = claimedNonce !== undefined && isUsableNonce(claimedNonce) ? claimedNonce : undefined;
+
     if (proofJwts.length > 0) {
-      // Verify c_nonce has not expired
-      if (Date.now() > cNonceExpiresAt) {
+      // Verify the token-response c_nonce has not expired
+      if (endpointNonce === undefined && Date.now() > cNonceExpiresAt) {
         res.status(400).json({ error: 'use_dpop_nonce', c_nonce: cNonce, c_nonce_expires_in: 0 });
         return;
       }
 
       for (const proofJwt of proofJwts) {
         try {
-          const result = await verifyHolderProofJwt(proofJwt, config.issuer.url, cNonce);
+          const result = await verifyHolderProofJwt(proofJwt, config.issuer.url, endpointNonce ?? cNonce);
           holders.push({ thumbprint: result.holderThumbprint, jwk: result.jwk as unknown as Record<string, unknown> });
         } catch (e) {
           const code = e instanceof ProofVerificationError ? e.code : 'invalid_proof';
@@ -253,8 +259,12 @@ export function createCredentialRouter(pseudonymSecret: string): Router {
     // after the certificate-chain check so a config error does not burn it.
     // Compare with the verified nonce to exclude concurrent requests that
     // verified the same proof while an earlier request was awaiting I/O.
-    const newNonce = rotateNonce(rawToken, cNonce);
-    if (!newNonce) {
+    if (endpointNonce !== undefined && !consumeNonce(endpointNonce)) {
+      res.status(400).json({ error: 'invalid_nonce', error_description: 'c_nonce was already used or has expired' });
+      return;
+    }
+    const newNonce = endpointNonce === undefined ? rotateNonce(rawToken, cNonce) : undefined;
+    if (endpointNonce === undefined && !newNonce) {
       res.status(500).json({ error: 'server_error', error_description: 'Nonce consumption could not be committed.' });
       return;
     }

@@ -4,6 +4,7 @@ import { loadConfig } from '../config/loader.js';
 import { listTemplates, getTemplate } from '../credentials/registry.js';
 import { resolveVct } from '../credentials/vct.js';
 import { PROOF_SIGNING_ALGS } from './proof.js';
+import { PRE_AUTHORIZED_CODE_GRANT } from './token.js';
 
 /** Copies per batch request unless config.credential.batchSize says otherwise. */
 export const DEFAULT_BATCH_SIZE = 10;
@@ -116,6 +117,7 @@ export function createMetadataRouter(): Router {
       credential_issuer: base,
       credential_endpoint: `${base}/credentials`,
       token_endpoint: `${base}/token`,
+      nonce_endpoint: `${base}/nonce`,
 
       display: [
         { name: config.issuer.name, locale: 'en' },
@@ -129,6 +131,24 @@ export function createMetadataRouter(): Router {
        * per verifier, so presentations can't be linked to each other.
        */
       batch_credential_issuance: { batch_size: config.credential.batchSize ?? DEFAULT_BATCH_SIZE },
+    });
+  });
+
+  /**
+   * OAuth 2.0 Authorization Server Metadata (RFC 8414). The issuer is its own
+   * authorization server, and OID4VCI 1.0 wallets read the token endpoint
+   * here, not from the issuer metadata. Lists only what /token accepts.
+   * response_types_supported is left out: there is no authorization endpoint,
+   * and OID4VCI 1.0 section 12.2.4 allows that for pre-authorized-code-only servers.
+   */
+  router.get('/.well-known/oauth-authorization-server', (_req, res) => {
+    const base = loadConfig().issuer.url;
+    res.json({
+      issuer: base,
+      token_endpoint: `${base}/token`,
+      grant_types_supported: [PRE_AUTHORIZED_CODE_GRANT],
+      token_endpoint_auth_methods_supported: ['none'],
+      'pre-authorized_grant_anonymous_access_supported': true,
     });
   });
 

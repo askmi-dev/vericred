@@ -26,6 +26,9 @@ export interface AccessTokenEntry {
   };
 }
 
+/** The only grant /token accepts. Also published in the authorization server metadata. */
+export const PRE_AUTHORIZED_CODE_GRANT = 'urn:ietf:params:oauth:grant-type:pre-authorized_code';
+
 const C_NONCE_TTL_MS = 5 * 60 * 1000; // 5 minutes
 
 // #31: offers/tokens live behind the OfferStore interface — file-backed
@@ -140,7 +143,7 @@ export function createTokenRouter(): Router {
   router.post('/token', (req, res) => {
     const { grant_type, 'pre-authorized_code': code } = req.body as Record<string, string>;
 
-    if (grant_type !== 'urn:ietf:params:oauth:grant-type:pre-authorized_code') {
+    if (grant_type !== PRE_AUTHORIZED_CODE_GRANT) {
       logInterop({ type: 'error', category: 'token', message: 'Unsupported grant type', details: { grant_type } });
       res.status(400).json({ error: 'unsupported_grant_type' });
       return;
