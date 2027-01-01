@@ -17,7 +17,9 @@
  * old list ID as `legacyListId`, still served as StatusList2021 (revocations
  * included), and new credentials go to a fresh Token Status List ID.
  */
-import { readFileSync, writeFileSync, existsSync, mkdirSync } from 'fs';
+import { readFileSync, existsSync, mkdirSync } from 'fs';
+import { DurabilityUnconfirmedError, removeLeftoverTempFiles, writeFileDurable } from '../storage/durable-write.js';
+import { acquireWriterLock } from '../storage/writer-lock.js';
 import { randomInt, randomUUID } from 'crypto';
 import { deflateSync } from 'zlib';
 import { getKeyProvider } from '../keys/provider.js';
@@ -29,8 +31,38 @@ function getPaths() {
   return {
     dataDir,
     statusPath: `${dataDir}/statuslist.json`,
+    markerPath: `${dataDir}/statuslist.marker.json`,
+    lockPath: `${dataDir}/statuslist.lock`,
   };
 }
+
+/**
+ * The revocation store cannot be trusted right now. Callers must fail closed:
+ * no issuance, no revocation, no status list (a verifier that cannot fetch
+ * status treats the credential as unverifiable). The files on disk are left
+ * exactly as found so an operator can diagnose or restore them.
+ *
+ * - corrupt: statuslist.json or its marker is unreadable or malformed
+ * - lost: the marker says a list was created here, but statuslist.json is gone
+ * - mismatch: statuslist.json belongs to a different list than the marker
+ * - unclassified: legacy store whose revocation format must be set by an operator
+ * - locked: another process owns the store, or locking is unavailable
+ * - persist_failed: a change could not be written and did not happen
+ * - persist_unconfirmed: a change is on disk, but may not survive a power loss
+ */
+export class StatusListUnavailableError extends Error {
+  constructor(
+    readonly reason: 'corrupt' | 'lost' | 'mismatch' | 'unclassified' | 'locked' | 'persist_failed' | 'persist_unconfirmed',
+    message: string,
+    options?: { cause?: unknown },
+  ) {
+    super(`[statuslist] ${message}`, options);
+    this.name = 'StatusListUnavailableError';
+  }
+}
+
+const RECOVERY_HINT = 'Restore statuslist.json from a backup of this installation (see docs/PERSISTENCE_READINESS.md, '
+  + '"Revocation store"). Nothing was changed on disk.';
 const LIST_SIZE = 131072; // 16KB bitstring = 131072 credential slots
 
 // Cache for the signed Token Status List to avoid re-signing on every request
@@ -77,23 +109,107 @@ interface StatusListStore {
   issuedCredentials: IssuedCredentialRecord[];
 }
 
-function loadStore(): StatusListStore {
-  const { dataDir, statusPath } = getPaths();
-  if (!existsSync(dataDir)) mkdirSync(dataDir, { recursive: true });
-  if (existsSync(statusPath)) {
-    const store = JSON.parse(readFileSync(statusPath, 'utf-8')) as StatusListStore;
-    if (store.format !== TOKEN_STATUS_LIST) {
-      migrateLegacyStore(store);
-      saveStore(store);
+/**
+ * Marker file next to the store: written once at first boot (and kept in
+ * step on migration), it records that a revocation list exists here. It
+ * turns "statuslist.json is missing" from an ambiguous first boot into a
+ * detectable loss. It cannot detect the loss of the whole data directory;
+ * that needs backups (docs/PERSISTENCE_READINESS.md).
+ */
+interface StatusListMarker {
+  listId: string;
+  createdAt: string;
+}
+
+function readJson(path: string, what: string): unknown {
+  let text: string;
+  try {
+    text = readFileSync(path, 'utf-8');
+  } catch (err) {
+    throw new StatusListUnavailableError('corrupt', `${what} at ${path} cannot be read. ${RECOVERY_HINT}`, { cause: err });
+  }
+  try {
+    return JSON.parse(text);
+  } catch (err) {
+    throw new StatusListUnavailableError('corrupt', `${what} at ${path} is corrupt (not valid JSON). ${RECOVERY_HINT}`, { cause: err });
+  }
+}
+
+function readMarker(markerPath: string): StatusListMarker | null {
+  if (!existsSync(markerPath)) return null;
+  const m = readJson(markerPath, 'Revocation store marker') as Partial<StatusListMarker> | null;
+  if (!m || typeof m.listId !== 'string' || m.listId.length === 0) {
+    throw new StatusListUnavailableError('corrupt', `Revocation store marker at ${markerPath} is corrupt (no listId). ${RECOVERY_HINT}`);
+  }
+  return m as StatusListMarker;
+}
+
+function writeMarker(markerPath: string, listId: string): void {
+  persist(markerPath, JSON.stringify({ listId, createdAt: new Date().toISOString() } satisfies StatusListMarker, null, 2));
+}
+
+function isStoreShape(v: unknown): v is StatusListStore {
+  if (!v || typeof v !== 'object') return false;
+  const o = v as Record<string, unknown>;
+  return typeof o['listId'] === 'string' && (o['listId'] as string).length > 0
+    && Array.isArray(o['issuedCredentials'])
+    && (o['issuedCredentials'] as unknown[]).every(r => !!r && typeof r === 'object'
+      && typeof (r as Record<string, unknown>)['credentialId'] === 'string'
+      && Number.isInteger((r as Record<string, unknown>)['statusIndex'])
+      && typeof (r as Record<string, unknown>)['revoked'] === 'boolean');
+}
+
+function persist(path: string, data: string): void {
+  try {
+    writeFileDurable(path, data);
+  } catch (err) {
+    if (err instanceof DurabilityUnconfirmedError) {
+      throw new StatusListUnavailableError('persist_unconfirmed',
+        `${err.message}. The change is in effect now, but may be lost in a power failure. Check the storage and the credential's status.`,
+        { cause: err });
     }
+    throw new StatusListUnavailableError('persist_failed',
+      `Could not persist ${path}: ${(err as Error).message}. The change did not happen.`, { cause: err });
+  }
+}
+
+function loadStore(): StatusListStore {
+  const { dataDir, statusPath, markerPath } = getPaths();
+  if (!existsSync(dataDir)) mkdirSync(dataDir, { recursive: true });
+  const marker = readMarker(markerPath);
+
+  if (!existsSync(statusPath)) {
+    if (marker) {
+      throw new StatusListUnavailableError('lost',
+        `Revocation store ${statusPath} is missing, but ${markerPath} shows list ${marker.listId} was created here. `
+        + `Refusing to start a new empty list: revoked credentials would read as valid. ${RECOVERY_HINT}`);
+    }
+    // First boot: store first, then marker. A crash in between leaves a store
+    // without marker, which the next start adopts.
+    const store: StatusListStore = { listId: randomUUID(), format: TOKEN_STATUS_LIST, issuedCredentials: [] };
+    saveStore(store);
+    writeMarker(markerPath, store.listId);
     return store;
   }
-  const store: StatusListStore = {
-    listId: randomUUID(),
-    format: TOKEN_STATUS_LIST,
-    issuedCredentials: [],
-  };
-  writeFileSync(statusPath, JSON.stringify(store, null, 2));
+
+  const parsed = readJson(statusPath, 'Revocation store');
+  if (!isStoreShape(parsed)) {
+    throw new StatusListUnavailableError('corrupt',
+      `Revocation store ${statusPath} is corrupt (missing listId or malformed issuedCredentials). ${RECOVERY_HINT}`);
+  }
+  const store = parsed;
+  if (marker && marker.listId !== store.listId && marker.listId !== store.legacyListId) {
+    throw new StatusListUnavailableError('mismatch',
+      `Revocation store ${statusPath} holds list ${store.listId}, which does not match list ${marker.listId} `
+      + `recorded in ${markerPath}. This looks like a backup of another installation. ${RECOVERY_HINT}`);
+  }
+  if (store.format !== TOKEN_STATUS_LIST) {
+    migrateLegacyStore(store);
+    saveStore(store);
+  }
+  // Existing installations from before the marker, a first boot interrupted
+  // before the marker, or a just-migrated list: record the current list.
+  if (!marker || marker.listId !== store.listId) writeMarker(markerPath, store.listId);
   return store;
 }
 
@@ -111,8 +227,8 @@ function migrateLegacyStore(store: StatusListStore): void {
   // operator marks it.
   const isLegacy = store.format === STATUSLIST2021 || store.nextIndex !== undefined;
   if (!isLegacy && store.issuedCredentials.length > 0) {
-    throw new Error(
-      '[statuslist] Cannot tell which revocation format data/statuslist.json was issued with. '
+    throw new StatusListUnavailableError('unclassified',
+      'Cannot tell which revocation format data/statuslist.json was issued with. '
       + 'Add "format": "token-status-list" if it was created by the Token Status List version, '
       + 'or "format": "statuslist2021" if its credentials reference a W3C StatusList2021. '
       + 'Refusing to serve status or issue until set.',
@@ -127,8 +243,55 @@ function migrateLegacyStore(store: StatusListStore): void {
 }
 
 function saveStore(store: StatusListStore): void {
-  const { statusPath } = getPaths();
-  writeFileSync(statusPath, JSON.stringify(store, null, 2));
+  persist(getPaths().statusPath, JSON.stringify(store, null, 2));
+}
+
+let writerLockFd: number | undefined;
+
+/**
+ * Take the store's own writer lock for the life of this process. Every change
+ * is a read-modify-write of the whole file, so a second process could silently
+ * undo a confirmed revocation. Independent of the offer store: its lock is
+ * absent with OFFER_STORE=memory or DEMO_MODE, and sits in another directory
+ * when DATA_DIR comes only from .env. The server calls this before it touches
+ * the store. Throws StatusListUnavailableError.
+ */
+export function lockStatusListStore(): void {
+  if (writerLockFd !== undefined) return;
+  const { dataDir, lockPath } = getPaths();
+  try {
+    if (!existsSync(dataDir)) mkdirSync(dataDir, { recursive: true });
+    writerLockFd = acquireWriterLock(lockPath);
+  } catch (err) {
+    throw new StatusListUnavailableError('locked',
+      `Cannot acquire exclusive revocation-store writer lock at ${lockPath} (${(err as Error).message}). `
+      + 'Is another gateway process using this DATA_DIR? Only one is supported.', { cause: err });
+  }
+}
+
+/**
+ * Startup check: load the store once so a lost, corrupt or foreign store
+ * stops the server with a clear message instead of failing per request.
+ * Throws StatusListUnavailableError.
+ */
+export function checkStatusListStore(): void {
+  loadStore();
+}
+
+/**
+ * Remove temp files an interrupted write left behind: they are copies of the
+ * list, holder emails included. Call after lockStatusListStore (no write can
+ * be in progress) and checkStatusListStore (with an untrusted store they may
+ * help diagnosis and stay). A failure is logged and does not stop the server.
+ */
+export function cleanUpStatusListTempFiles(): void {
+  const { statusPath, markerPath } = getPaths();
+  try {
+    removeLeftoverTempFiles(statusPath);
+    removeLeftoverTempFiles(markerPath);
+  } catch (err) {
+    console.error('[statuslist] Could not remove leftover temp files:', (err as Error).message);
+  }
 }
 
 /**

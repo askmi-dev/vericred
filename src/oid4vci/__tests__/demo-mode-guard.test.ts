@@ -9,6 +9,7 @@
  */
 import { describe, it, expect, beforeAll, afterAll } from 'vitest';
 import { existsSync, mkdirSync, rmSync, writeFileSync } from 'fs';
+import { removeTestDir } from '../../__tests__/remove-test-dir.js';
 
 describe('#32: DEMO_MODE + NODE_ENV=production guardrails', () => {
   let serverUrl: string;
@@ -60,7 +61,7 @@ describe('#32: DEMO_MODE + NODE_ENV=production guardrails', () => {
     delete process.env['DEMO_MODE'];
     delete process.env['NODE_ENV'];
     const tempDir = './src/oid4vci/__tests__/temp-data-guard';
-    if (existsSync(tempDir)) rmSync(tempDir, { recursive: true, force: true });
+    if (existsSync(tempDir)) removeTestDir(tempDir);
   });
 
   it('refuses to start when DEMO_MODE=true and NODE_ENV=production', () => {

@@ -16,4 +16,5 @@ src/**/temp-data*/
 
 offer-state.json
 offer-state.lock
+statuslist.lock
 offer-state.json.tmp.*

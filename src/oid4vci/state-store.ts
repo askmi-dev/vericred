@@ -32,30 +32,9 @@
  * stricter needs can implement the interface against Redis/pg (see
  * issue #31) via `createOfferStore` selection.
  */
-import { existsSync, readFileSync, writeFileSync, mkdirSync, renameSync, unlinkSync, openSync, closeSync, fsyncSync, constants as fsConstants } from 'fs';
-import { randomUUID } from 'crypto';
-
-type FlockSync = (fd: number, flags: 'exnb') => void;
-
-/**
- * fs-ext is a native optional dependency, needed only where flock exists
- * (not on Windows). ESM dynamic import, resolved once at module load; on
- * Linux/macOS a missing or broken module is kept as the error and makes
- * acquireLock fail closed instead of running without a writer lock.
- */
-const fsExt: { flockSync: FlockSync } | { error: unknown } | null =
-  process.platform === 'win32'
-    ? null
-    : await import('fs-ext').then(
-        (m: { flockSync?: FlockSync; default?: { flockSync?: FlockSync } }) => {
-          const flockSync = m.flockSync ?? m.default?.flockSync;
-          return flockSync ? { flockSync } : { error: new Error('fs-ext does not export flockSync') };
-        },
-        (error: unknown) => ({ error }),
-      );
-
-/** libuv's UV_FS_O_EXLOCK on Windows (uv/win.h): open with share mode 0. */
-const UV_FS_O_EXLOCK_WIN = 0x10000000;
+import { writeFileDurable } from '../storage/durable-write.js';
+import { acquireWriterLock } from '../storage/writer-lock.js';
+import { existsSync, readFileSync, mkdirSync, closeSync } from 'fs';
 
 export interface PreAuthCodeEntry {
   holderData: Record<string, unknown>;
@@ -180,34 +159,11 @@ export class FileOfferStore extends InMemoryOfferStore {
 
   /** Exclusive single-writer lock; fails fast on a live second instance. */
   private acquireLock(): void {
-    const refuse = (err: unknown) => new StorePersistenceError(
-      `Cannot acquire exclusive offer-store writer lock at ${this.lockPath}; refusing to start.`, err);
-
-    if (process.platform === 'win32') {
-      // flock is not available on Windows (fs-ext returns EINVAL). Opening
-      // with libuv's UV_FS_O_EXLOCK uses share mode 0: any second open of
-      // the lock file fails (EBUSY) until this handle closes. The OS drops
-      // the handle on process death, so no stale-lock reclaim is needed.
-      // Node does not export the constant; libuv defines it in uv/win.h.
-      const exlock = (fsConstants as Record<string, number | undefined>)['UV_FS_O_EXLOCK'] ?? UV_FS_O_EXLOCK_WIN;
-      try {
-        this.lockFd = openSync(this.lockPath, fsConstants.O_RDWR | fsConstants.O_CREAT | exlock, 0o600);
-      } catch (err) {
-        throw refuse(err);
-      }
-      return;
-    }
-
-    // fs-ext missing or broken on Linux/macOS: fail closed.
-    if (!fsExt || 'error' in fsExt) throw refuse(fsExt ? fsExt.error : new Error('fs-ext unavailable'));
-    const { flockSync } = fsExt;
-    const fd = openSync(this.lockPath, 'a', 0o600);
     try {
-      flockSync(fd, 'exnb');
-      this.lockFd = fd;
+      this.lockFd = acquireWriterLock(this.lockPath);
     } catch (err) {
-      closeSync(fd);
-      throw refuse(err);
+      throw new StorePersistenceError(
+        `Cannot acquire exclusive offer-store writer lock at ${this.lockPath}; refusing to start.`, err);
     }
   }
 
@@ -269,25 +225,9 @@ export class FileOfferStore extends InMemoryOfferStore {
       throw new StorePersistenceError('Offer store is closed; refusing an unlocked write.');
     }
     const snapshot = this.snapshot();
-    const tmp = `${this.path}.tmp.${randomUUID()}`;
     try {
-      const dir = this.path.slice(0, this.path.lastIndexOf('/'));
-      if (!existsSync(dir)) mkdirSync(dir, { recursive: true });
-      const fd = openSync(tmp, 'wx', 0o600);
-      try {
-        writeFileSync(fd, JSON.stringify(snapshot));
-        fsyncSync(fd);
-      } finally { closeSync(fd); }
-      renameSync(tmp, this.path);
-      // POSIX: fsync the directory so the rename itself is durable. Windows
-      // cannot fsync a directory handle (EPERM); there the file data was
-      // already flushed above and the rename replaces the file atomically.
-      if (process.platform !== 'win32') {
-        const dirFd = openSync(dir, 'r');
-        try { fsyncSync(dirFd); } finally { closeSync(dirFd); }
-      }
+      writeFileDurable(this.path, JSON.stringify(snapshot));
     } catch (err) {
-      try { unlinkSync(tmp); } catch { /* nothing to clean up */ }
       throw new StorePersistenceError('offer-state persistence failed', err);
     }
   }

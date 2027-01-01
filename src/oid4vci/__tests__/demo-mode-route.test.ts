@@ -18,6 +18,7 @@
  */
 import { describe, it, expect, beforeAll, afterAll, vi } from 'vitest';
 import { mkdirSync, rmSync, writeFileSync } from 'fs';
+import { removeTestDir } from '../../__tests__/remove-test-dir.js';
 import { generateKeyPair, exportJWK, SignJWT } from 'jose';
 import { loadSecrets } from '../../config/secrets.js';
 
@@ -99,7 +100,7 @@ describe('#35 review: /credentials issuance guard (startup bypassed)', () => {
     delete process.env['DEMO_MODE'];
     delete process.env['NODE_ENV'];
     delete process.env['DATA_DIR'];
-    rmSync(tempDir, { recursive: true, force: true });
+    removeTestDir(tempDir);
   });
 
   it('refuses the anonymous fallback with server_error when NODE_ENV flips to production, without side effects', async () => {
