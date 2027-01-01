@@ -94,3 +94,59 @@ deployments sharing a volume do not overlap:
 https://docs.railway.com/volumes/reference . Horizontal/multi-process issuance
 requires a transactional shared-store adapter and its own concurrency tests;
 the file backend deliberately refuses a second writer.
+
+## Running the restart sign-off
+
+`scripts/staging-restart-signoff.mjs` runs step 2 above against a deployed
+staging gateway and writes an evidence file without codes, tokens, keys or
+holder data. It refuses hosts that look like production, an `ISSUER_URL` that
+differs from the tested origin, and any deployment that does not hold exactly
+one holder. A restart counts only if the runtime log on the volume gained an
+entry, so a lost volume fails instead of passing as a restart.
+
+**Environment.** Use a separate Railway environment named `staging`, with its
+own volume at `/data` and its own newly generated `ADMIN_API_KEY`,
+`PSEUDO_SECRET` and `PROVENANCE_HASH_KEY`. Duplicating `production` copies its
+variables, secrets and `ISSUER_URL` included; replace them before the first
+start. Set `ISSUER_URL=https://${{RAILWAY_PUBLIC_DOMAIN}}`.
+
+**Synthetic data.** Put two files on the staging volume, then restart once.
+`holders.json`:
+
+```json
+[{"id":"staging-signoff-synthetic","email":"synthetic@example.invalid","organization":"Approved Org","membershipType":"premium"}]
+```
+
+`vericred.config.json` (`ISSUER_URL` overrides `url` and `did`):
+
+```json
+{"issuer":{"name":"Staging Sign-off","url":"https://staging.invalid","did":"did:web:staging.invalid"},
+ "credential":{"type":"MembershipCredential","expiresInDays":1},
+ "dataSource":{"type":"json","path":"/data/holders.json"},
+ "fieldMappings":{"organization":"organization","membershipType":"membershipType"}}
+```
+
+Keep a local copy of `holders.json` with `Changed Org` as `holders-changed.json`.
+
+**Run** (Node 22, after `npm ci`), with the SHA Railway shows for the running
+deployment, not the head of a branch:
+
+```bash
+export STAGING_URL=https://<staging-domain> STAGING_ADMIN_KEY=<key> DEPLOYED_SHA=<40-char SHA>
+T="--project <project-id> --environment staging --service <service>"
+export RESTART_CMD="railway restart $T --yes"
+export CHANGE_SOURCE_CMD="railway volume files upload ./holders-changed.json /holders.json --overwrite"
+node scripts/staging-restart-signoff.mjs
+```
+
+`railway volume` acts on the linked environment: link `staging` first and check
+with `railway status`. Without the two commands the script pauses and asks the
+operator to do each step. The second and third restart must both finish within
+290 seconds of token redemption, because an expired nonce proves nothing about
+replay protection; the script then reports the run as inconclusive.
+
+**Not covered by the script**, to be recorded by hand with the evidence file:
+worker count, mount and `DATA_DIR` permissions (step 1), the provenance record
+whose `credentialId` matches the evidence file, and the demo-mode refusal
+(step 3). `operatorStatedSha` is what the operator entered; the gateway does
+not report its own commit.
