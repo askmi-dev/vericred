@@ -1,4 +1,6 @@
-# Walkthrough Guide - VeriCred: miTch Evidence-Bridge & Credential Extension Gateway
+# Historical walkthrough: VeriCred Evidence-Bridge prototype
+
+> This archived walkthrough describes an earlier browser-only ledger and mining prototype. It is not a guide to the current Node/Express OID4VCI issuer, which does not use a blockchain, and is not evidence of eIDAS conformity or compatible wallet deployments. See the [README](README.md) and [wallet interoperability guide](docs/WALLET_INTEROP_GUIDE.md).
 
 Welcome to **VeriCred**, a decentralized, trustless, and privacy-preserving professional qualification gateway. VeriCred acts as a standard-conforming **miTch Evidence-Bridge**, validating secure, European Union Digital Identity (EUDI) compliant identity proofs and extending them with verifiable professional credentials.
 
